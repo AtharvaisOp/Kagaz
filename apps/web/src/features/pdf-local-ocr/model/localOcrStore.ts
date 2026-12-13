@@ -44,8 +44,14 @@ export class LocalOcrStore {
     pageIndex: number,
     state: LocalOcrPageState,
   ): void {
-    this.pages.set(localOcrKey(sourceDocumentId, pageIndex), state);
-    this.emit();
+    const key = localOcrKey(sourceDocumentId, pageIndex);
+    const previous = this.pages.get(key);
+    this.pages.set(key, state);
+    // Subscribers only read recognized text; marking a text page (or a
+    // failure) changes nothing they can observe, so it must not re-render
+    // every subscriber once per page of a long text PDF.
+    if (previous?.status === 'recognized' || state.status === 'recognized')
+      this.emit();
   }
 
   /** Drops results for sources no longer in the workspace. */

@@ -1,7 +1,9 @@
+import { ImagesToPdfDialog } from '../images-to-pdf/ImagesToPdfDialog';
 import { ConvertDialog } from '../office-conversion/ConvertDialog';
 import { CropDialog } from '../pdf-crop/CropDialog';
 import { MetadataDialog } from '../pdf-metadata/MetadataDialog';
 import { PageNumbersDialog } from '../pdf-page-numbers/PageNumbersDialog';
+import { PdfToImagesDialog } from '../pdf-to-images/PdfToImagesDialog';
 import type { ToolCategory, ToolDefinition } from './types';
 
 export const TOOL_CATEGORIES: readonly {
@@ -119,6 +121,24 @@ export const TOOLS: readonly ToolDefinition[] = [
     usesServer: true,
     kind: 'standalone',
     Dialog: ConvertDialog,
+  },
+  {
+    id: 'pdf-to-images',
+    title: 'PDF to images',
+    summary: 'Save pages as JPG or PNG images.',
+    category: 'convert',
+    usesServer: false,
+    kind: 'derivative',
+    Dialog: PdfToImagesDialog,
+  },
+  {
+    id: 'images-to-pdf',
+    title: 'Images to PDF',
+    summary: 'Turn JPG, PNG and WebP images into one PDF.',
+    category: 'convert',
+    usesServer: false,
+    kind: 'standalone',
+    Dialog: ImagesToPdfDialog,
   },
   {
     id: 'assistant',
