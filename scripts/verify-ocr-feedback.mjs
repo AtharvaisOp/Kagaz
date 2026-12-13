@@ -12,6 +12,9 @@ const pdf = await PDFDocument.create();
 pdf.addPage().drawText('Synthetic readable digital page');
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+await page.addInitScript(() =>
+  localStorage.setItem('kagaz.autoLocalOcr', 'off'),
+); // server-OCR checks need deterministic exports
 const errors = [];
 page.on('pageerror', (error) => errors.push(error.message));
 let code = 'no-ocr-needed',
@@ -50,13 +53,13 @@ try {
   await dialog.getByRole('button', { name: 'Start OCR', exact: true }).click();
   await dialog
     .getByRole('alert')
-    .filter({ hasText: 'OCR skipped every page' })
+    .filter({ hasText: 'OCR found no page to recognize' })
     .waitFor();
-  assert.match(await dialog.innerText(), /scanned regions are also skipped/);
   assert.match(
     await dialog.innerText(),
-    /does not mean all visible characters are editable/,
+    /including pages that also contain scanned regions/,
   );
+  assert.match(await dialog.innerText(), /choose “Redo OCR”/);
   code = 'unsupported-pdf';
   await dialog.getByRole('button', { name: 'Retry OCR', exact: true }).click();
   await dialog
