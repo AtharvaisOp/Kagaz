@@ -48,4 +48,20 @@ describe('OCR consent and export guard semantics', () => {
     expect(markup).toContain(reason);
     expect(markup).toMatch(/type="submit"[^>]*disabled/);
   });
+  it('offers Open in Kagaz only once a result exists and explains replacing the workspace', () => {
+    const open = vi.fn(() => true);
+    const markup = renderToStaticMarkup(
+      <OcrDialog
+        prepareWorkspace={vi.fn()}
+        blockReason={null}
+        onClose={() => {}}
+        onOpenInWorkspace={open}
+      />,
+    );
+    expect(markup).not.toContain('Open in Kagaz');
+    expect(markup).toContain(
+      'open it in Kagaz to replace the current workspace',
+    );
+    expect(open).not.toHaveBeenCalled();
+  });
 });

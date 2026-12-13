@@ -3449,6 +3449,22 @@ input:focus-visible + * {
   font-size: 12px;
 }
 
+/* Close, Open in Kagaz and Download must fit narrow dialogs without overflow. */
+.compress-dialog .extract-dialog-actions {
+  flex-wrap: wrap;
+}
+
+/* The landing-page primary-button margin would open a gap once the row wraps. */
+.compress-dialog .extract-dialog-actions > .primary-button {
+  margin-top: 0;
+}
+
+/* Programmatic focus targets after a result opens; not interactive controls. */
+.app-shell:focus,
+.viewer:focus {
+  outline: none;
+}
+
 @keyframes compression-enter {
   from {
     opacity: 0;

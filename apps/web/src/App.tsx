@@ -1,11 +1,14 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AppHeader } from './components/AppHeader';
 import { FilePicker } from './components/FilePicker';
 import { LoadingState } from './components/LoadingState';
 import { PdfViewer } from './features/pdf-viewer/PdfViewer';
 import { usePdfAnnotations } from './features/pdf-annotations/hooks/usePdfAnnotations';
-import { usePdfWorkspace } from './features/pdf-workspace/hooks/usePdfWorkspace';
+import {
+  OPEN_RESULT_CONFIRMATION,
+  usePdfWorkspace,
+} from './features/pdf-workspace/hooks/usePdfWorkspace';
 import { usePdfExport } from './features/pdf-workspace/hooks/usePdfExport';
 import { usePdfForms } from './features/pdf-forms/hooks/usePdfForms';
 import { useEditorHistory } from './features/editor-history/useEditorHistory';
@@ -95,38 +98,80 @@ export function App() {
     addFiles(files, selectionIssues);
   };
 
+  const editorsHaveUnsavedWork =
+    annotationController.hasUnsavedWork ||
+    formController.hasUnsavedWork ||
+    redactionController.hasUnsavedWork ||
+    watermarkController.hasUnsavedWork;
+  const resetEditors = () => {
+    pdfExport.cancel();
+    annotationController.resetAnnotations();
+    formController.resetForms();
+    redactionController.reset();
+    watermarkController.reset();
+    editorHistory.reset();
+  };
+
   const handleStartOver = () => {
-    if (
-      startOver(
-        annotationController.hasUnsavedWork ||
-          formController.hasUnsavedWork ||
-          redactionController.hasUnsavedWork ||
-          watermarkController.hasUnsavedWork,
-        () => {
-          pdfExport.cancel();
-          annotationController.resetAnnotations();
-          formController.resetForms();
-          redactionController.reset();
-          watermarkController.reset();
-          editorHistory.reset();
-        },
-      )
-    ) {
+    if (startOver(editorsHaveUnsavedWork, resetEditors)) {
       setZoom(100);
     }
   };
+
+  const mainRef = useRef<HTMLElement>(null);
+  const focusViewerOnLoad = useRef(false);
+  /**
+   * Opens a server-tool result through the same guarded reset as Start Over,
+   * then the ordinary initial-file loader. Returns false when the user keeps
+   * the current workspace.
+   */
+  const openDerivative = (file: File): boolean => {
+    if (
+      !startOver(editorsHaveUnsavedWork, resetEditors, OPEN_RESULT_CONFIRMATION)
+    ) {
+      return false;
+    }
+    setZoom(100);
+    openInitialFiles([file]);
+    focusViewerOnLoad.current = true;
+    // The dialog and its opener unmount; keep focus inside the app meanwhile.
+    window.requestAnimationFrame(() =>
+      mainRef.current?.focus({ preventScroll: true }),
+    );
+    return true;
+  };
+  const openConvertedResult = (file: File): boolean => {
+    if (!openDerivative(file)) return false;
+    setConvertOpen(false);
+    return true;
+  };
+  useEffect(() => {
+    if (!focusViewerOnLoad.current || loading.status !== 'idle') return;
+    focusViewerOnLoad.current = false;
+    // On success, land on the newly opened document; on failure focus stays
+    // on <main>, next to the file picker and its load issue.
+    if (workspace.sessionStatus === 'active')
+      mainRef.current
+        ?.querySelector<HTMLElement>('.viewer')
+        ?.focus({ preventScroll: true });
+  }, [loading.status, workspace.sessionStatus]);
 
   const handleDeletePage = (pageId: string) => {
     return deletePage(pageId);
   };
 
   return (
-    <main className="app-shell">
+    <main className="app-shell" ref={mainRef} tabIndex={-1}>
       <AppHeader
         onOpenConvert={() => setConvertOpen(true)}
         convertTrigger={convertTrigger}
       />
-      {convertOpen ? <ConvertDialog onClose={closeConvert} /> : null}
+      {convertOpen ? (
+        <ConvertDialog
+          onClose={closeConvert}
+          onOpenInWorkspace={openConvertedResult}
+        />
+      ) : null}
       {workspace.sessionStatus === 'empty' && loading.status === 'idle' ? (
         <section className="upload-layout">
           <div className="ambient-grid" aria-hidden="true" />
@@ -179,6 +224,7 @@ export function App() {
           redactionController={redactionController}
           watermarkController={watermarkController}
           prepareWorkspace={pdfExport.prepareWorkspace}
+          onOpenDerivative={openDerivative}
         />
       ) : null}
     </main>
