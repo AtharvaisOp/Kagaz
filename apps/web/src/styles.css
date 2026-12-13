@@ -4030,3 +4030,74 @@ input:focus-visible + * {
     height: 32px;
   }
 }
+
+/* Protect / Unlock: password fields reuse the dialog input language. */
+.security-fields {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.conversion-file + .security-fields {
+  margin-top: 16px;
+}
+
+.password-field-control {
+  position: relative;
+}
+
+.extract-dialog .password-field-control input {
+  padding-right: 68px;
+}
+
+.password-field-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid #27272a;
+  border-radius: 6px;
+  color: #a1a1aa;
+  background: #1a1a1a;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition:
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.password-field-toggle:hover:not(:disabled) {
+  border-color: #06b6d4;
+  color: #ffffff;
+}
+
+.password-field-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.password-field .extract-dialog-hint {
+  margin: 8px 0 0;
+}
+
+.file-issue-action {
+  color: #67e8f9;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.file-issue-action:hover {
+  color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .password-field-toggle {
+    transition: none;
+  }
+}
