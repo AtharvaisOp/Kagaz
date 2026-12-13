@@ -43,6 +43,11 @@ const context = await browser.newContext({
   acceptDownloads: true,
 });
 const page = await context.newPage();
+// These checks cover the native PDF.js text layer: the image-only page must
+// stay without text, so browser OCR must not add a recognized layer to it.
+await page.addInitScript(() =>
+  localStorage.setItem('kagaz.autoLocalOcr', 'off'),
+);
 const errors = [],
   posts = [];
 page.on('pageerror', (error) => errors.push(error.message));

@@ -15,6 +15,9 @@ const context = await browser.newContext({
   acceptDownloads: true,
 });
 const page = await context.newPage();
+await page.addInitScript(() =>
+  localStorage.setItem('kagaz.autoLocalOcr', 'off'),
+); // server-OCR checks need deterministic exports
 page.setDefaultTimeout(15000);
 const errors = [],
   uploads = [],
@@ -493,7 +496,10 @@ try {
   assert.deepEqual(errors, []);
   assert(
     await page.evaluate(
-      () => localStorage.length === 0 && sessionStorage.length === 0,
+      () =>
+        Object.keys(localStorage).every(
+          (key) => key === 'kagaz.autoLocalOcr',
+        ) && sessionStorage.length === 0,
     ),
   );
   console.log('PHASE_4A_BROWSER_PASSED');

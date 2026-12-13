@@ -47,6 +47,7 @@ export interface PdfWorkspaceController {
   readonly startOver: (
     additionalUnsavedChanges?: boolean,
     beforeReset?: () => void,
+    confirmMessage?: string,
   ) => boolean;
   readonly selectPage: (pageId: WorkspacePageId) => boolean;
   readonly movePage: (pageId: WorkspacePageId, toIndex: number) => boolean;
@@ -76,6 +77,11 @@ function isCurrentResult(
 ): boolean {
   return generationRef.current === generation && !controller.signal.aborted;
 }
+
+export const START_OVER_CONFIRMATION =
+  'Discard your current PDF workspace and start over?';
+export const OPEN_RESULT_CONFIRMATION =
+  'Open this result in Kagaz? It replaces your current PDF workspace, and unsaved annotations, form entries, redactions and watermarks will be discarded.';
 
 export function shouldConfirmStartOver(
   workspaceDirty: boolean,
@@ -285,10 +291,14 @@ export function usePdfWorkspace(): PdfWorkspaceController {
   );
 
   const startOver = useCallback(
-    (additionalUnsavedChanges = false, beforeReset?: () => void) => {
+    (
+      additionalUnsavedChanges = false,
+      beforeReset?: () => void,
+      confirmMessage = START_OVER_CONFIRMATION,
+    ) => {
       if (
         shouldConfirmStartOver(workspace.dirty, additionalUnsavedChanges) &&
-        !window.confirm('Discard your current PDF workspace and start over?')
+        !window.confirm(confirmMessage)
       ) {
         return false;
       }

@@ -8,5 +8,7 @@ allowBuilds:
   protobufjs: false
   # Optional Firebase CLI hosting accelerator; unused by Auth/Firestore emulators.
   re2: false
+  # Only a donation prompt (opencollective-postinstall); dist/ ships prebuilt.
+  tesseract.js: false
 
 injectWorkspacePackages: true

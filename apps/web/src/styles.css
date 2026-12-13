@@ -907,7 +907,8 @@ input:focus-visible + * {
 }
 
 .export-status,
-.export-error {
+.export-error,
+.export-safety-notice {
   position: absolute;
   right: clamp(16px, 3vw, 40px);
   bottom: -30px;
@@ -925,10 +926,21 @@ input:focus-visible + * {
   letter-spacing: 0.02em;
 }
 
-.export-error {
+.export-error,
+.export-safety-notice {
   border-color: #7c2d12;
   color: #fed7aa;
   background: #2a1912;
+}
+
+/*
+ * Out of flow like the other export messages: it appears while a field or
+ * text edit has focus and disappears on blur, so in flow it would resize the
+ * toolbar mid-click and move the controls under the pointer.
+ */
+.export-safety-notice {
+  max-width: min(420px, calc(100vw - 32px));
+  pointer-events: none;
 }
 
 .export-status-dot {
@@ -2478,7 +2490,8 @@ input:focus-visible + * {
   }
 
   .export-status,
-  .export-error {
+  .export-error,
+  .export-safety-notice {
     right: 14px;
     bottom: -32px;
     max-width: calc(100vw - 28px);
@@ -3449,6 +3462,22 @@ input:focus-visible + * {
   font-size: 12px;
 }
 
+/* Close, Open in Kagaz and Download must fit narrow dialogs without overflow. */
+.compress-dialog .extract-dialog-actions {
+  flex-wrap: wrap;
+}
+
+/* The landing-page primary-button margin would open a gap once the row wraps. */
+.compress-dialog .extract-dialog-actions > .primary-button {
+  margin-top: 0;
+}
+
+/* Programmatic focus targets after a result opens; not interactive controls. */
+.app-shell:focus,
+.viewer:focus {
+  outline: none;
+}
+
 @keyframes compression-enter {
   from {
     opacity: 0;
@@ -3468,5 +3497,792 @@ input:focus-visible + * {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+.compression-preset[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.compression-preset[aria-disabled='true']:hover {
+  border-color: #27272a;
+  background: transparent;
+}
+
+.local-ocr-chip {
+  gap: 8px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: #a1a1aa;
+}
+
+.local-ocr-chip[aria-pressed='true'] {
+  color: #e4e4e7;
+}
+
+.local-ocr-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #52525b;
+  flex-shrink: 0;
+}
+
+.local-ocr-chip[aria-pressed='true'] .local-ocr-dot {
+  background: #06b6d4;
+}
+
+.local-ocr-chip[data-busy] .local-ocr-dot {
+  animation: local-ocr-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes local-ocr-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .local-ocr-chip[data-busy] .local-ocr-dot {
+    animation: none;
+  }
+}
+
+.local-ocr-chip {
+  white-space: nowrap;
+}
+
+/* Tool directory: landing list and in-editor "All tools" menu. */
+.tool-directory {
+  width: min(100%, 1120px);
+  padding-top: clamp(8px, 2vw, 24px);
+  border-top: 1px solid #27272a;
+  animation: reveal-up 620ms 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tool-directory-title {
+  margin: 24px 0 28px;
+  color: #ffffff;
+  font-size: clamp(1.4rem, 2.4vw, 1.9rem);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+.tool-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 28px 24px;
+}
+
+.tool-category ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tool-category-label {
+  margin: 0 0 10px;
+  color: #f97316;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.tool-entry {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 12px;
+  margin-left: -12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tool-entry:hover {
+  border-color: #27272a;
+  background: #1a1a1a;
+  transform: translateX(2px);
+}
+
+.tool-entry:active {
+  transform: translateX(2px) scale(0.99);
+}
+
+.tool-entry:focus-visible {
+  outline: 2px solid #06b6d4;
+  outline-offset: 2px;
+}
+
+.tool-entry-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.tool-entry-summary {
+  color: #a1a1aa;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.tool-entry-tag {
+  padding: 1px 7px;
+  border: 1px solid #3f3f46;
+  border-radius: 9999px;
+  color: #a1a1aa;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tool-back-link {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+
+.tool-back-link:focus-visible {
+  outline: 2px solid #06b6d4;
+  outline-offset: 3px;
+}
+
+.tools-menu-dialog {
+  width: min(100% - 32px, 880px);
+  max-height: calc(100dvh - 40px);
+  margin: auto;
+  overflow-y: auto;
+  color: #e4e4e7;
+  animation: compression-enter 160ms ease-out;
+}
+
+.tools-menu-dialog .tool-list {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  margin-top: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-entry:hover,
+  .tool-entry:active {
+    transform: none;
+  }
+}
+
+/* Keep labels on one line; when space runs out, whole buttons wrap instead. */
+.viewer-toolbar .toolbar-button {
+  white-space: nowrap;
+}
+
+.viewer-toolbar .toolbar-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Start over is a reset, not a destination: an icon keeps the row short. */
+.viewer-toolbar .start-over-button {
+  width: 38px;
+  padding: 0;
+  font-size: 0;
+}
+
+.viewer-toolbar .document-meta {
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.document-details {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+/* Status, not an action: a quiet inline toggle under the file name. */
+.viewer-toolbar .document-meta .local-ocr-chip {
+  height: auto;
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+}
+
+.viewer-toolbar .document-meta .local-ocr-chip:hover {
+  color: #ffffff;
+  background: transparent;
+}
+
+.viewer-toolbar .document-details .document-pages {
+  padding-left: 0;
+  border-left: 0;
+}
+
+/* Conversion tools: segmented options, image list and progress. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.option-group {
+  min-width: 0;
+  padding: 0;
+  margin: 0 0 18px;
+  border: 0;
+}
+
+.option-group legend {
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.option-group:disabled .option-segments {
+  opacity: 0.5;
+}
+
+.option-segments {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  border: 1px solid #27272a;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.extract-dialog .option-segment {
+  position: relative;
+  display: flex;
+  margin: 0;
+  color: #a1a1aa;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.option-segment + .option-segment {
+  border-left: 1px solid #27272a;
+}
+
+.extract-dialog .option-segment input {
+  position: absolute;
+  width: 1px;
+  min-height: 0;
+  height: 1px;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.option-segment > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 42px;
+  padding: 8px 6px;
+  text-align: center;
+}
+
+.option-segment strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.option-segment small {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  color: #71717a;
+}
+
+.option-segment:hover {
+  color: #e4e4e7;
+  background: #151515;
+}
+
+.option-group:disabled .option-segment {
+  cursor: not-allowed;
+}
+
+.option-segment:has(:checked) {
+  color: #ffffff;
+  background: #151e20;
+  box-shadow: inset 0 -2px 0 #06b6d4;
+}
+
+.option-segment:has(:checked) small {
+  color: #67e8f9;
+}
+
+.option-segment:has(:focus-visible) {
+  outline: 2px solid #06b6d4;
+  outline-offset: -2px;
+}
+
+.tool-progress progress {
+  width: 100%;
+  height: 4px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 9999px;
+  overflow: hidden;
+  appearance: none;
+  background: #27272a;
+  accent-color: #06b6d4;
+}
+
+.tool-progress progress::-webkit-progress-bar {
+  background: #27272a;
+}
+
+.tool-progress progress::-webkit-progress-value {
+  background: #06b6d4;
+  transition: width 160ms ease-out;
+}
+
+.tool-progress progress::-moz-progress-bar {
+  background: #06b6d4;
+}
+
+.tool-result-name {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+.images-to-pdf-dialog {
+  width: min(100%, 520px);
+}
+
+.extract-dialog .image-dropzone {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding: 22px 16px;
+  border: 1px dashed #3f3f46;
+  border-radius: 8px;
+  color: #e4e4e7;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease;
+}
+
+.image-dropzone svg {
+  color: #06b6d4;
+}
+
+.image-dropzone strong {
+  color: #ffffff;
+}
+
+.image-dropzone small {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  color: #a1a1aa;
+}
+
+.image-dropzone:hover,
+.image-dropzone[data-dragging] {
+  border-color: #06b6d4;
+  background: #151e20;
+}
+
+.image-dropzone:has(:focus-visible) {
+  outline: 2px solid #06b6d4;
+  outline-offset: 2px;
+}
+
+.image-dropzone[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.extract-dialog .image-dropzone input {
+  position: absolute;
+  width: 1px;
+  min-height: 0;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+}
+
+.image-rejections {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  margin: 0 0 16px;
+  list-style: none;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  line-height: 1.5;
+  color: #fdba74;
+}
+
+.image-list-summary {
+  margin: 0 0 8px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  color: #a1a1aa;
+}
+
+.image-list {
+  display: grid;
+  max-height: 264px;
+  padding: 0;
+  margin: 0 0 20px;
+  overflow-y: auto;
+  border: 1px solid #27272a;
+  border-radius: 8px;
+  list-style: none;
+}
+
+.image-list-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 8px 8px 10px;
+  animation: compression-enter 160ms ease-out;
+}
+
+.image-list-item + .image-list-item {
+  border-top: 1px solid #27272a;
+}
+
+.image-list-item img {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #27272a;
+  border-radius: 4px;
+  object-fit: cover;
+  background: #111111;
+}
+
+.image-list-name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.image-list-name strong {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.image-list-name small {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  color: #a1a1aa;
+}
+
+.image-list-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+}
+
+.image-list-actions .icon-button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .option-segment small {
+    display: none;
+  }
+
+  .image-list-item img {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+/* Browser-only page tools: page numbers, crop, metadata. */
+.page-tool-dialog {
+  width: min(calc(100vw - 32px), 540px);
+  max-width: none;
+}
+
+.page-tool-form {
+  display: grid;
+  gap: 20px;
+}
+
+.page-tool-choice {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.page-tool-choice legend {
+  margin-bottom: 12px;
+  padding: 0;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.page-tool-choice:disabled {
+  opacity: 0.6;
+}
+
+.page-tool-choice .extract-dialog-hint {
+  margin: 0;
+}
+
+.page-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.page-tool-grid-3 {
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+}
+
+.page-tool-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.page-tool-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.page-tool-dialog .page-tool-field label {
+  margin: 0;
+  color: #a1a1aa;
+  font-size: 11px;
+}
+
+.page-tool-dialog .page-tool-field input,
+.page-tool-dialog select {
+  min-height: 38px;
+}
+
+.page-tool-dialog select {
+  width: 100%;
+  padding: 0 10px;
+  border: 1px solid #52525b;
+  border-radius: 7px;
+  outline: 0;
+  color: #ffffff;
+  background: #111111;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.page-tool-dialog select:focus-visible {
+  border-color: #06b6d4;
+  box-shadow: 0 0 0 3px rgb(6 182 212 / 16%);
+}
+
+.page-tool-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.page-tool-dialog .page-tool-segmented label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid #27272a;
+  border-radius: 8px;
+  color: #e4e4e7;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease;
+}
+
+.page-tool-dialog .page-tool-segmented label:hover,
+.page-tool-dialog .page-tool-segmented label:has(:checked) {
+  border-color: #06b6d4;
+  background: #151e20;
+}
+
+.page-tool-dialog .page-tool-segmented label:has(:focus-visible),
+.page-tool-position-option:has(:focus-visible) {
+  outline: 2px solid #06b6d4;
+  outline-offset: 2px;
+}
+
+.page-tool-dialog input[type='radio'] {
+  width: 14px;
+  min-height: 14px;
+  margin: 0;
+  padding: 0;
+  accent-color: #06b6d4;
+}
+
+/* A miniature page: the six radios sit where the number will print. */
+.page-tool-position {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: 1fr 1fr;
+  gap: 52px 10px;
+  width: 132px;
+  padding: 10px;
+  border: 1px solid #3f3f46;
+  border-radius: 1px;
+  background: #111111;
+}
+
+.page-tool-dialog .page-tool-position-option {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 22px;
+  margin: 0;
+  border: 1px solid #27272a;
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease;
+}
+
+.page-tool-dialog .page-tool-position-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-height: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.page-tool-position-option span {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: #52525b;
+}
+
+.page-tool-dialog .page-tool-position-option:hover,
+.page-tool-dialog .page-tool-position-option:has(:checked) {
+  border-color: #f97316;
+}
+
+.page-tool-position-option:has(:checked) span {
+  background: #f97316;
+}
+
+.page-tool-sample {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 0 0;
+  border-top: 1px solid #27272a;
+  font-size: 11px;
+  color: #a1a1aa;
+}
+
+.page-tool-sample strong {
+  overflow: hidden;
+  color: #ffffff;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-tool-success {
+  margin: 0;
+  color: #e4e4e7;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.page-tool-preview {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #27272a;
+  border-radius: 1px;
+  background: #111111;
+}
+
+.page-tool-preview svg {
+  flex-shrink: 0;
+  width: 96px;
+  height: 120px;
+}
+
+.page-tool-preview .page {
+  fill: #f4f4f5;
+}
+
+.page-tool-preview .trimmed {
+  fill: rgb(15 15 15 / 72%);
+}
+
+.page-tool-preview .kept {
+  fill: none;
+  stroke: #06b6d4;
+}
+
+.page-tool-preview figcaption {
+  color: #a1a1aa;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+@media (max-width: 520px) {
+  .page-tool-grid,
+  .page-tool-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page-tool-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

@@ -1,5 +1,11 @@
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
+const SKIP = {
+  language: 'eng',
+  mode: 'skip',
+  deskew: false,
+  rotate: false,
+} as const;
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { uploadCompression } from '../pdf-compression/compressionClient';
 import { uploadOcr } from '../pdf-ocr/ocrClient';
@@ -57,7 +63,7 @@ describe('bounded shared heavy-tool response transport', () => {
         await expect(
           uploadOcr(
             input,
-            'eng',
+            SKIP,
             new AbortController().signal,
             () => {},
             serverUrl(source),
@@ -80,7 +86,7 @@ describe('bounded shared heavy-tool response transport', () => {
     ['compression', () => upload()],
     [
       'OCR',
-      () => uploadOcr(input, 'eng', new AbortController().signal, () => {}),
+      () => uploadOcr(input, SKIP, new AbortController().signal, () => {}),
     ],
   ] as const)(
     'explains the active-content policy for %s rejection',

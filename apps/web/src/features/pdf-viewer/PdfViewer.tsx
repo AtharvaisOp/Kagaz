@@ -36,6 +36,17 @@ import type {
 } from '../pdf-workspace/hooks/usePdfExport';
 import { CompressDialog } from '../pdf-compression/CompressDialog';
 import { OcrDialog } from '../pdf-ocr/OcrDialog';
+import { ToolsMenuDialog } from '../pdf-tools/ToolsMenuDialog';
+import type {
+  DerivativeToolProps,
+  StandaloneToolProps,
+  ToolDefinition,
+  ToolLaunch,
+  WorkspaceAction,
+} from '../pdf-tools/types';
+import { findTool } from '../pdf-tools/registry';
+import { readSourceDocumentInfo } from '../pdf-tools/sourceDocumentInfo';
+import type { ComponentType } from 'react';
 import type { SourceDocumentRegistry } from '../pdf-workspace/runtime/sourceDocumentRegistry';
 import type {
   SourceDocumentId,
@@ -80,6 +91,10 @@ interface PdfViewerProps {
   readonly redactionController: PdfRedactionController;
   readonly watermarkController: PdfWatermarkController;
   readonly prepareWorkspace: PdfExportController['prepareWorkspace'];
+  /** Replaces the workspace with a server-tool result after the unsaved-work guard. */
+  readonly onOpenDerivative: (file: File) => boolean;
+  /** A tool chosen before the workspace existed (e.g. from a tool link). */
+  readonly toolLaunch?: ToolLaunch | null;
 }
 
 function getSourceLabel(
@@ -131,6 +146,8 @@ export function PdfViewer({
   redactionController,
   watermarkController,
   prepareWorkspace,
+  onOpenDerivative,
+  toolLaunch = null,
 }: PdfViewerProps) {
   const {
     active: redactionActive,
@@ -251,8 +268,124 @@ export function PdfViewer({
     window.requestAnimationFrame(() => extractTriggerRef.current?.focus());
   }, []);
 
+  const viewerRef = useRef<HTMLElement>(null);
+  const toolsTriggerRef = useRef<HTMLButtonElement>(null);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [openTool, setOpenTool] = useState<
+    | {
+        readonly kind: 'derivative';
+        readonly Dialog: ComponentType<DerivativeToolProps>;
+      }
+    | {
+        readonly kind: 'standalone';
+        readonly Dialog: ComponentType<StandaloneToolProps>;
+      }
+    | null
+  >(null);
+  const closeTools = useCallback(() => {
+    setToolsMenuOpen(false);
+    window.requestAnimationFrame(() => toolsTriggerRef.current?.focus());
+  }, []);
+  const closeOpenTool = useCallback(() => {
+    setOpenTool(null);
+    window.requestAnimationFrame(() => toolsTriggerRef.current?.focus());
+  }, []);
+  const runWorkspaceAction = (action: WorkspaceAction) => {
+    const deactivateRedaction = () => {
+      redactionController.setActive(false);
+      redactionController.select(null);
+    };
+    switch (action) {
+      case 'add-files':
+        // The toolbar's own picker input; a click here is still inside the
+        // user's gesture, so the browser allows the file dialog.
+        viewerRef.current
+          ?.querySelector<HTMLInputElement>('.viewer-toolbar input[type=file]')
+          ?.click();
+        return;
+      case 'extract':
+        openExtract();
+        return;
+      case 'page-manager':
+        openPageManager();
+        return;
+      case 'compress':
+        setCompressOpen(true);
+        return;
+      case 'ocr':
+        setOcrOpen(true);
+        return;
+      case 'watermark':
+        openWatermark();
+        return;
+      case 'annotate':
+        deactivateRedaction();
+        annotationController.setActiveTool('text');
+        return;
+      case 'sign':
+        deactivateRedaction();
+        annotationController.openSignatureCreator();
+        return;
+      case 'redact':
+        if (annotationController.textEditSession)
+          annotationController.cancelTextEdit(
+            annotationController.textEditSession.sessionId,
+          );
+        annotationController.setActiveTool('select');
+        annotationController.clearSelection();
+        redactionController.setActive(true);
+        return;
+      case 'forms':
+        viewerRef.current
+          ?.querySelector<HTMLElement>(
+            '.pdf-page-surface input, .pdf-page-surface select, .pdf-page-surface textarea',
+          )
+          ?.focus();
+        return;
+      case 'assistant':
+        setAssistantOpen(true);
+        return;
+    }
+  };
+  const firstSourceId = pages[0]?.sourceDocumentId;
+  const readSourceInfo = useCallback(
+    () =>
+      readSourceDocumentInfo(
+        firstSourceId ? registry.getDocument(firstSourceId) : null,
+      ),
+    [firstSourceId, registry],
+  );
+  const launchTool = (tool: ToolDefinition) => {
+    setToolsMenuOpen(false);
+    if (tool.kind === 'workspace') runWorkspaceAction(tool.action);
+    else if (tool.kind === 'derivative')
+      setOpenTool({ kind: 'derivative', Dialog: tool.Dialog });
+    else setOpenTool({ kind: 'standalone', Dialog: tool.Dialog });
+  };
+  const launchRef = useRef(launchTool);
+  useLayoutEffect(() => {
+    launchRef.current = launchTool;
+  });
+  const handledLaunch = useRef<number | null>(null);
+  useEffect(() => {
+    if (!toolLaunch || handledLaunch.current === toolLaunch.nonce) return;
+    // Wait until the first page is ready so tools see the whole document.
+    if (loading.status === 'loading' || pages.length === 0) return;
+    handledLaunch.current = toolLaunch.nonce;
+    const tool = findTool(toolLaunch.toolId);
+    // Adding files right after opening needs a user gesture; merge is
+    // already satisfied by the multi-file picker that opened the workspace.
+    if (tool && !(tool.kind === 'workspace' && tool.action === 'add-files'))
+      launchRef.current(tool);
+  }, [toolLaunch, loading.status, pages.length]);
+
   return (
-    <section className="viewer" aria-label={`Viewing ${sourceLabel}`}>
+    <section
+      ref={viewerRef}
+      className="viewer"
+      aria-label={`Viewing ${sourceLabel}`}
+      tabIndex={-1}
+    >
       <ViewerToolbar
         sourceLabel={sourceLabel}
         sourceCount={readySourceCount}
@@ -280,7 +413,31 @@ export function PdfViewer({
         onOpenOcr={() => setOcrOpen(true)}
         assistantTriggerRef={assistantTriggerRef}
         onOpenAssistant={() => setAssistantOpen(true)}
+        toolsTriggerRef={toolsTriggerRef}
+        onOpenTools={() => setToolsMenuOpen(true)}
       />
+      {toolsMenuOpen ? (
+        <ToolsMenuDialog onSelect={launchTool} onClose={closeTools} />
+      ) : null}
+      {openTool?.kind === 'derivative' ? (
+        <openTool.Dialog
+          prepareWorkspace={prepareWorkspace}
+          blockReason={
+            exportBlocked
+              ? 'Finish or cancel the active text edit first.'
+              : exportBlockReason
+          }
+          onClose={closeOpenTool}
+          onOpenInWorkspace={onOpenDerivative}
+          readSourceInfo={readSourceInfo}
+        />
+      ) : null}
+      {openTool?.kind === 'standalone' ? (
+        <openTool.Dialog
+          onClose={closeOpenTool}
+          onOpenInWorkspace={onOpenDerivative}
+        />
+      ) : null}
       {assistantOpen ? (
         <AssistantDialog
           pages={pages}
@@ -307,6 +464,7 @@ export function PdfViewer({
               : exportBlockReason
           }
           onClose={closeOcr}
+          onOpenInWorkspace={onOpenDerivative}
         />
       ) : null}
       {compressOpen ? (
@@ -318,6 +476,7 @@ export function PdfViewer({
               : exportBlockReason
           }
           onClose={closeCompress}
+          onOpenInWorkspace={onOpenDerivative}
         />
       ) : null}
       <AnnotationToolbar

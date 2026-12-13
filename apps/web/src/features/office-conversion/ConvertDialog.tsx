@@ -1,11 +1,18 @@
 import { useState } from 'react';
 import type { ConversionMetadata } from '@kagaz/shared-types';
-import { DownloadIcon } from '../../components/icons';
+import { DerivativeResultActions } from '../pdf-heavy-tools/DerivativeResultActions';
 import { PdfToolDialog } from '../pdf-heavy-tools/PdfToolDialog';
 import { useDerivative } from '../pdf-heavy-tools/usePdfDerivative';
 import { supportedOfficeFormat, uploadConversion } from './conversionClient';
 
-export function ConvertDialog({ onClose }: { readonly onClose: () => void }) {
+export function ConvertDialog({
+  onClose,
+  onOpenInWorkspace,
+}: {
+  readonly onClose: () => void;
+  /** Replaces the workspace with the result; false when the user declines. */
+  readonly onOpenInWorkspace?: (file: File) => boolean;
+}) {
   const [file, setFile] = useState<File | null>(null);
   const format = file ? supportedOfficeFormat(file.name) : null;
   const invalid =
@@ -114,9 +121,9 @@ export function ConvertDialog({ onClose }: { readonly onClose: () => void }) {
           ) : null}
         </div>
         <p className="compression-copy">
-          The result is a derivative PDF download. Your PDF workspace stays
-          unchanged. Fonts and page layout may differ from Microsoft Office;
-          spreadsheets use their saved print settings.
+          The result is a separate PDF. Download it, or open it in Kagaz to
+          replace the current workspace. Fonts and page layout may differ from
+          Microsoft Office; spreadsheets use their saved print settings.
         </p>
         <div className="extract-dialog-actions">
           <button
@@ -127,14 +134,15 @@ export function ConvertDialog({ onClose }: { readonly onClose: () => void }) {
             {busy ? 'Cancel conversion' : 'Close'}
           </button>
           {state.status === 'success' ? (
-            <button
-              type="button"
-              className="primary-button"
-              onClick={conversion.download}
-            >
-              <DownloadIcon className="size-4" />
-              Download PDF
-            </button>
+            <DerivativeResultActions
+              downloadLabel="Download PDF"
+              onDownload={conversion.download}
+              onOpenInWorkspace={
+                onOpenInWorkspace
+                  ? () => conversion.openInWorkspace(onOpenInWorkspace)
+                  : undefined
+              }
+            />
           ) : (
             <button
               type="submit"

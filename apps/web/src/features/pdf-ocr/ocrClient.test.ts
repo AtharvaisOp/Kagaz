@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readOcrMetadata, uploadOcr } from './ocrClient';
+const SKIP = {
+  language: 'eng',
+  mode: 'skip',
+  deskew: false,
+  rotate: false,
+} as const;
 const input = new TextEncoder().encode('%PDF-1.7 current workspace');
 const output = new TextEncoder().encode(
   '%PDF-1.7 a larger searchable derivative',
@@ -20,13 +26,59 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe('explicit OCR upload and trusted response', () => {
+  it('sends fixed option fields and rejects a response for different options', async () => {
+    const force = { ...SKIP, mode: 'force', deskew: true } as const;
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(() => {
+      const h = headers();
+      h.set('X-Kagaz-Ocr-Mode', 'force');
+      h.set('X-Kagaz-Ocr-Deskew', 'true');
+      h.set('X-Kagaz-Ocr-Rotate', 'false');
+      return Promise.resolve(new Response(output, { headers: h }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await uploadOcr(
+      input,
+      force,
+      new AbortController().signal,
+      () => {},
+    );
+    expect(result.metadata).toMatchObject({
+      mode: 'force',
+      deskew: true,
+      annotationsRestored: 0,
+    });
+    const body = fetchMock.mock.calls[0]![1]?.body;
+    if (!(body instanceof FormData)) throw new Error('body');
+    expect(Object.fromEntries([...body.entries()].slice(1))).toEqual({
+      language: 'eng',
+      mode: 'force',
+      deskew: 'true',
+      rotate: 'false',
+    });
+    await expect(
+      uploadOcr(
+        input,
+        { ...force, mode: 'redo', deskew: false },
+        new AbortController().signal,
+        () => {},
+      ),
+    ).rejects.toThrow('incomplete');
+    await expect(
+      uploadOcr(
+        input,
+        { ...force, mode: 'redo' },
+        new AbortController().signal,
+        () => {},
+      ),
+    ).rejects.toThrow('Deskew is not available');
+  });
   it('reports a friendly client deadline while preserving explicit cancellation', async () => {
     const deadline = new AbortController();
     deadline.abort(new DOMException('Timed out', 'TimeoutError'));
     vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(deadline.signal.reason));
     await expect(
-      uploadOcr(input, 'eng', new AbortController().signal, () => {}),
+      uploadOcr(input, SKIP, new AbortController().signal, () => {}),
     ).rejects.toThrow('OCR took too long');
   });
   it('uploads only the flattened derivative and English choice, then validates a larger download', async () => {
@@ -37,7 +89,7 @@ describe('explicit OCR upload and trusted response', () => {
     const processing = vi.fn();
     const result = await uploadOcr(
       input,
-      'eng',
+      SKIP,
       new AbortController().signal,
       processing,
       'https://api.example/',
@@ -69,7 +121,7 @@ describe('explicit OCR upload and trusted response', () => {
   ])('rejects inconsistent metadata %s=%s', (key, value) => {
     const h = headers();
     h.set(key, value);
-    expect(() => readOcrMetadata(h, input.length, output.length)).toThrow(
+    expect(() => readOcrMetadata(h, input.length, output.length, SKIP)).toThrow(
       'incomplete',
     );
   });
@@ -93,7 +145,7 @@ describe('explicit OCR upload and trusted response', () => {
       ),
     );
     await expect(
-      uploadOcr(input, 'eng', new AbortController().signal, () => {}),
+      uploadOcr(input, SKIP, new AbortController().signal, () => {}),
     ).rejects.not.toThrow('native-secret');
   });
   it('rejects oversized exports without a network request', async () => {
@@ -102,7 +154,7 @@ describe('explicit OCR upload and trusted response', () => {
     await expect(
       uploadOcr(
         new Uint8Array(10 * 1024 * 1024 + 1),
-        'eng',
+        SKIP,
         new AbortController().signal,
         () => {},
       ),
@@ -113,7 +165,7 @@ describe('explicit OCR upload and trusted response', () => {
     ['encrypted', 'password protection'],
     ['page-limit', '20 pages'],
     ['interactive-forms', 'interactive form'],
-    ['annotations', 'source annotations'],
+    ['annotations', 'restores annotations locally'],
     ['unsafe-structure', 'external links'],
     ['page-dimensions', '14 inches'],
     ['image-budget', '16 megapixels'],
@@ -141,7 +193,7 @@ describe('explicit OCR upload and trusted response', () => {
         ),
       );
       await expect(
-        uploadOcr(input, 'eng', new AbortController().signal, () => {}),
+        uploadOcr(input, SKIP, new AbortController().signal, () => {}),
       ).rejects.toThrow(message);
     },
   );
@@ -168,7 +220,7 @@ describe('explicit OCR upload and trusted response', () => {
       ),
     );
     await expect(
-      uploadOcr(input, 'eng', new AbortController().signal, () => {}),
+      uploadOcr(input, SKIP, new AbortController().signal, () => {}),
     ).rejects.toThrow('OCR cannot safely accept this PDF');
   });
   it('does not let an unrelated error carry a misleading OCR reason', async () => {
@@ -184,7 +236,7 @@ describe('explicit OCR upload and trusted response', () => {
       ),
     );
     await expect(
-      uploadOcr(input, 'eng', new AbortController().signal, () => {}),
+      uploadOcr(input, SKIP, new AbortController().signal, () => {}),
     ).rejects.toThrow('server is busy');
   });
   it.each([
@@ -210,7 +262,7 @@ describe('explicit OCR upload and trusted response', () => {
       vi.fn().mockResolvedValue(new Response(bytes, { headers: h })),
     );
     await expect(
-      uploadOcr(input, 'eng', new AbortController().signal, () => {}),
+      uploadOcr(input, SKIP, new AbortController().signal, () => {}),
     ).rejects.toThrow();
   });
   it('reports network failure and forwards cancellation to fetch', async () => {
@@ -219,7 +271,7 @@ describe('explicit OCR upload and trusted response', () => {
       .mockRejectedValue(new Error('network-secret'));
     vi.stubGlobal('fetch', fetchMock);
     await expect(
-      uploadOcr(input, 'eng', new AbortController().signal, () => {}),
+      uploadOcr(input, SKIP, new AbortController().signal, () => {}),
     ).rejects.toThrow('Check your connection');
     const controller = new AbortController();
     fetchMock.mockImplementation((_url, options) => {
@@ -228,7 +280,7 @@ describe('explicit OCR upload and trusted response', () => {
     });
     controller.abort();
     await expect(
-      uploadOcr(input, 'eng', controller.signal, () => {}),
+      uploadOcr(input, SKIP, controller.signal, () => {}),
     ).rejects.toMatchObject({ name: 'AbortError' });
   });
 });

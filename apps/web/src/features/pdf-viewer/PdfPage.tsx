@@ -371,6 +371,7 @@ export function PdfPage({
             key={`text:${renderedViewport.signature}`}
             document={document}
             pageIndex={page.sourcePageIndex}
+            sourceDocumentId={page.sourceDocumentId}
             pageId={page.id}
             viewport={renderedViewport.viewport}
             enabled={

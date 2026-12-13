@@ -1,6 +1,6 @@
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { OcrMetadata } from '@kagaz/shared-types';
+import type { OcrMetadata, OcrOptions } from '@kagaz/shared-types';
 import { checkAbort, HeavyToolError } from './errors.js';
 import { runNative, type NativeRunner } from './nativeRunner.js';
 import {
@@ -36,6 +36,39 @@ export interface OcrEngineOptions {
   readonly qpdf?: string;
   readonly runner?: NativeRunner;
 }
+export const DEFAULT_OCR_OPTIONS: OcrOptions = {
+  language: 'eng',
+  mode: 'skip',
+  deskew: false,
+  rotate: false,
+};
+
+/** Fixed argument vectors only; no request value is passed through as text. */
+export function ocrEngineArguments(selection: OcrOptions): string[] {
+  if (selection.mode === 'redo' && selection.deskew)
+    throw new HeavyToolError('invalid-request');
+  return [
+    selection.mode === 'force'
+      ? '--force-ocr'
+      : selection.mode === 'redo'
+        ? '--redo-ocr'
+        : '--skip-text',
+    ...(selection.deskew ? ['--deskew'] : []),
+    ...(selection.rotate
+      ? ['--rotate-pages', '--rotate-pages-threshold', '6']
+      : []),
+  ];
+}
+
+function inspectorArguments(selection: OcrOptions): string[] {
+  return [
+    '--mode',
+    selection.mode,
+    ...(selection.deskew ? ['--deskew'] : []),
+    ...(selection.rotate ? ['--rotate'] : []),
+  ];
+}
+
 const inspector = fileURLToPath(
   new URL('../../native/inspect_ocr.py', import.meta.url),
 );
@@ -69,7 +102,10 @@ export async function ocrPdf(
   output: string,
   signal: AbortSignal,
   options: OcrEngineOptions = {},
+  selection: OcrOptions = DEFAULT_OCR_OPTIONS,
 ): Promise<{ path: string; metadata: OcrMetadata }> {
+  // Reject impossible combinations before any native process starts.
+  ocrEngineArguments(selection);
   let stage: OcrDiagnosticStage = 'input-validation';
   try {
     const runner = options.runner ?? runNative;
@@ -89,6 +125,7 @@ export async function ocrPdf(
     const inspect = async (paths: string[]) => {
       const result = await run(options.python ?? 'python3', [
         inspector,
+        ...inspectorArguments(selection),
         ...paths,
       ]);
       if (result.exitCode === 2)
@@ -103,10 +140,11 @@ export async function ocrPdf(
     const inventory = await inspect([input]);
     if (inventory.pagesOcred === 0) throw new HeavyToolError('no-ocr-needed');
     stage = 'engine';
+    const engineArguments = ocrEngineArguments(selection);
     const result = await run(options.ocrmypdf ?? 'ocrmypdf', [
       '--language',
       'eng',
-      '--skip-text',
+      ...engineArguments,
       '--output-type',
       'pdf',
       '--optimize',
@@ -155,6 +193,9 @@ export async function ocrPdf(
         outputBytes,
         pages,
         language: 'eng',
+        mode: selection.mode,
+        deskew: selection.deskew,
+        rotate: selection.rotate,
         ...inventory,
       },
     };

@@ -136,6 +136,125 @@ describe('real OCRmyPDF searchable output', () => {
       await workspace.cleanup();
     }
   }, 120_000);
+  const extractText = async (path: string) => {
+    const result = await runNative({
+      executable: binaries.python,
+      args: [
+        '-c',
+        'import sys\nfrom pdfminer.high_level import extract_text\nprint(extract_text(sys.argv[1]))',
+        path,
+      ],
+      cwd: root,
+      signal: new AbortController().signal,
+    });
+    expect(result.exitCode).toBe(0);
+    return result.stdout.toLowerCase();
+  };
+  it('redo OCR recognizes a scanned page that also has digital text, which skip mode leaves alone', async () => {
+    const workspace = await createTempWorkspace(root);
+    try {
+      await writeFile(workspace.input, await createScan({ mixed: true }));
+      await expect(
+        ocrPdf(
+          workspace.input,
+          workspace.output,
+          new AbortController().signal,
+          binaries,
+        ),
+      ).rejects.toMatchObject({ code: 'no-ocr-needed' });
+      const result = await ocrPdf(
+        workspace.input,
+        workspace.output,
+        new AbortController().signal,
+        binaries,
+        { language: 'eng', mode: 'redo', deskew: false, rotate: false },
+      );
+      expect(result.metadata).toMatchObject({
+        mode: 'redo',
+        pagesOcred: 1,
+        pagesSkipped: 0,
+      });
+      const text = await extractText(result.path);
+      expect(text).toContain('digital caption');
+      expect(text.replace(/\s+/g, '').length).toBeGreaterThan(40);
+    } finally {
+      await workspace.cleanup();
+    }
+  }, 180_000);
+  it('force OCR rasterizes and recognizes every page, including digital ones', async () => {
+    const workspace = await createTempWorkspace(root);
+    try {
+      await writeFile(
+        workspace.input,
+        await createScan({ digital: true, pages: 1 }),
+      );
+      const result = await ocrPdf(
+        workspace.input,
+        workspace.output,
+        new AbortController().signal,
+        binaries,
+        { language: 'eng', mode: 'force', deskew: true, rotate: false },
+      );
+      expect(result.metadata).toMatchObject({
+        mode: 'force',
+        deskew: true,
+        pages: 2,
+        pagesOcred: 2,
+        pagesSkipped: 0,
+      });
+      expect(await extractText(result.path)).toContain('digital text');
+    } finally {
+      await workspace.cleanup();
+    }
+  }, 180_000);
+  it('deskews a slightly rotated scan and corrects an upside-down page', async () => {
+    const workspace = await createTempWorkspace(root);
+    try {
+      await writeFile(
+        workspace.input,
+        await createScan({ quality: 'rotated' }),
+      );
+      const deskewed = await ocrPdf(
+        workspace.input,
+        workspace.output,
+        new AbortController().signal,
+        binaries,
+        { language: 'eng', mode: 'skip', deskew: true, rotate: false },
+      );
+      expect(deskewed.metadata.pagesOcred).toBe(1);
+      await rm(workspace.output);
+      await writeFile(workspace.input, await createScan({ upsideDown: true }));
+      const rotated = await ocrPdf(
+        workspace.input,
+        workspace.output,
+        new AbortController().signal,
+        binaries,
+        { language: 'eng', mode: 'skip', deskew: false, rotate: true },
+      );
+      expect(rotated.metadata).toMatchObject({ rotate: true, pagesOcred: 1 });
+      const output = await PDFDocument.load(await readFile(rotated.path));
+      expect(output.getPage(0).getRotation().angle % 360).toBe(180);
+    } finally {
+      await workspace.cleanup();
+    }
+  }, 240_000);
+  it('refuses to combine redo OCR with deskew', async () => {
+    const workspace = await createTempWorkspace(root);
+    try {
+      await writeFile(workspace.input, await createScan());
+      await expect(
+        ocrPdf(
+          workspace.input,
+          workspace.output,
+          new AbortController().signal,
+          binaries,
+          { language: 'eng', mode: 'redo', deskew: true, rotate: false },
+        ),
+      ).rejects.toMatchObject({ code: 'invalid-request' });
+    } finally {
+      await workspace.cleanup();
+    }
+  }, 30_000);
   it('rejects malformed, encrypted and excessive-dimension inputs before OCR', async () => {
     const workspace = await createTempWorkspace(root);
     try {

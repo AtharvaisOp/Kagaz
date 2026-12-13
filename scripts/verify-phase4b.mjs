@@ -10,6 +10,9 @@ const page = await browser.newPage({
   viewport: { width: 1440, height: 1000 },
   acceptDownloads: true,
 });
+await page.addInitScript(() =>
+  localStorage.setItem('kagaz.autoLocalOcr', 'off'),
+); // server-OCR checks need deterministic exports
 page.setDefaultTimeout(30000);
 const web = process.env.KAGAZ_WEB_URL ?? 'http://localhost:5173';
 const api = process.env.KAGAZ_API_URL ?? 'http://localhost:4000';
@@ -352,7 +355,10 @@ try {
   assert.deepEqual(errors, []);
   assert(
     await page.evaluate(
-      () => localStorage.length === 0 && sessionStorage.length === 0,
+      () =>
+        Object.keys(localStorage).every(
+          (key) => key === 'kagaz.autoLocalOcr',
+        ) && sessionStorage.length === 0,
     ),
   );
   console.log('PHASE_4B_BROWSER_PASSED');

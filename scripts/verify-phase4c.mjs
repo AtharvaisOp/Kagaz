@@ -20,6 +20,9 @@ const page = await browser.newPage({
   viewport: { width: 1440, height: 1000 },
   acceptDownloads: true,
 });
+await page.addInitScript(() =>
+  localStorage.setItem('kagaz.autoLocalOcr', 'off'),
+); // server-OCR checks need deterministic exports
 page.setDefaultTimeout(30_000);
 const uploads = [];
 const errors = [];
@@ -276,7 +279,7 @@ try {
     assert(privacy.includes('temporarily to the Kagaz server for conversion'));
     assert(privacy.includes('not permanently stored'));
     assert(privacy.includes('browser-local'));
-    assert(privacy.includes('derivative PDF download'));
+    assert(privacy.includes('The result is a separate PDF'));
     assert(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -499,7 +502,10 @@ try {
   assert.deepEqual(errors, []);
   assert(
     await page.evaluate(
-      () => localStorage.length === 0 && sessionStorage.length === 0,
+      () =>
+        Object.keys(localStorage).every(
+          (key) => key === 'kagaz.autoLocalOcr',
+        ) && sessionStorage.length === 0,
     ),
   );
   await writeFile(

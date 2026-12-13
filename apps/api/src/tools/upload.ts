@@ -3,7 +3,11 @@ import { createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import type { Request } from 'express';
-import type { CompressionPreset, OfficeFormat } from '@kagaz/shared-types';
+import type {
+  CompressionPreset,
+  OcrOptions,
+  OfficeFormat,
+} from '@kagaz/shared-types';
 import { checkAbort, HeavyToolError } from './errors.js';
 
 export const MAX_INPUT_BYTES = 20 * 1024 * 1024;
@@ -17,7 +21,7 @@ export function isPreset(value: string): value is CompressionPreset {
 
 export type UploadSelection =
   | { readonly operation: 'compress'; readonly preset: CompressionPreset }
-  | { readonly operation: 'ocr'; readonly language: 'eng' }
+  | ({ readonly operation: 'ocr' } & OcrOptions)
   | {
       readonly operation: 'convert-to-pdf';
       readonly declaredFormat: OfficeFormat | null;
@@ -46,9 +50,10 @@ export async function receiveUpload(
       headers: request.headers,
       limits: {
         files: 1,
-        fields: operation === 'convert-to-pdf' ? 0 : 1,
+        fields:
+          operation === 'convert-to-pdf' ? 0 : operation === 'ocr' ? 4 : 1,
         // Busboy emits partsLimit upon reaching the count, including the last part.
-        parts: operation === 'convert-to-pdf' ? 2 : 3,
+        parts: operation === 'convert-to-pdf' ? 2 : operation === 'ocr' ? 6 : 3,
         fileSize: maximum + 1,
         fieldSize: 32,
         // Busboy 1.6 multipart headers use its fixed 16 KiB parser bound;
@@ -63,6 +68,7 @@ export async function receiveUpload(
     fileCount = 0;
   let preset: CompressionPreset | 'eng' | undefined;
   let declaredFormat: OfficeFormat | null = null;
+  const ocrFields = new Map<string, string>();
   let failure: unknown;
   const writes: Promise<void>[] = [];
   const counter = new Transform({
@@ -117,6 +123,23 @@ export async function receiveUpload(
     );
   });
   parser.on('field', (name, value, info) => {
+    if (operation === 'ocr' && name !== 'language') {
+      // Optional OCR switches: each fixed name once, each with a fixed value set.
+      const allowed: Readonly<Record<string, readonly string[]>> = {
+        mode: ['skip', 'redo', 'force'],
+        deskew: ['true', 'false'],
+        rotate: ['true', 'false'],
+      };
+      if (
+        !allowed[name]?.includes(value) ||
+        ocrFields.has(name) ||
+        info.valueTruncated ||
+        info.nameTruncated
+      )
+        fail(new HeavyToolError('invalid-request'));
+      else ocrFields.set(name, value);
+      return;
+    }
     if (
       name !== (operation === 'ocr' ? 'language' : 'preset') ||
       preset ||
@@ -169,7 +192,16 @@ export async function receiveUpload(
   if (operation === 'convert-to-pdf') return { operation, declaredFormat };
   if (operation === 'ocr') {
     if (preset !== 'eng') throw new HeavyToolError('invalid-request');
-    return { operation, language: 'eng' };
+    const mode = ocrFields.get('mode') ?? 'skip';
+    const deskew = ocrFields.get('deskew') === 'true';
+    const rotate = ocrFields.get('rotate') === 'true';
+    // OCRmyPDF cannot deskew while preserving an existing page for redo OCR.
+    if (
+      (mode !== 'skip' && mode !== 'redo' && mode !== 'force') ||
+      (mode === 'redo' && deskew)
+    )
+      throw new HeavyToolError('invalid-request');
+    return { operation, language: 'eng', mode, deskew, rotate };
   }
   if (!preset || preset === 'eng') throw new HeavyToolError('invalid-request');
   return { operation, preset };

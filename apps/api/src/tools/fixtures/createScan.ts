@@ -8,6 +8,8 @@ export async function createScan({
   marks = false,
   rotation = 0,
   quality = 'english',
+  mixed = false,
+  upsideDown = false,
 }: {
   pages?: number;
   digital?: boolean;
@@ -15,6 +17,10 @@ export async function createScan({
   marks?: boolean;
   rotation?: number;
   quality?: 'english' | 'rotated' | 'low-quality';
+  /** Scanned image plus a digital caption on the same page. */
+  mixed?: boolean;
+  /** Scanned content drawn upside down, as from a reversed scanner feed. */
+  upsideDown?: boolean;
 } = {}) {
   const doc = await PDFDocument.create();
   const image = await doc.embedPng(
@@ -33,7 +39,13 @@ export async function createScan({
     });
   for (let index = 0; index < pages; index++) {
     const page = doc.addPage([576, 720]);
-    page.drawImage(image, { x: 0, y: 0, width: 576, height: 720 });
+    page.drawImage(
+      image,
+      upsideDown
+        ? { x: 576, y: 720, width: 576, height: 720, rotate: degrees(180) }
+        : { x: 0, y: 0, width: 576, height: 720 },
+    );
+    if (mixed) page.drawText('Digital caption', { x: 40, y: 20, size: 10 });
     if (rotation) page.setRotation(degrees(rotation));
     if (marks) {
       page.drawRectangle({

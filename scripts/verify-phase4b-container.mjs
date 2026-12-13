@@ -124,6 +124,9 @@ try {
   docker(['exec', container, 'rm', '/tmp/ocr-fixture.pdf']);
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
+  await page.addInitScript(() =>
+    localStorage.setItem('kagaz.autoLocalOcr', 'off'),
+  ); // server-OCR checks need deterministic exports
   await page.goto(process.env.KAGAZ_WEB_URL ?? 'http://localhost:5173');
   for (const fixture of [
     { name: 'one-page', pages: 1 },

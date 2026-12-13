@@ -4,6 +4,8 @@ import type { WorkspacePage } from '../../pdf-workspace/model/types';
 import { acquirePdfPage } from '../../pdf-workspace/runtime/pdfPageLifecycle';
 import type { SourceDocumentRegistry } from '../../pdf-workspace/runtime/sourceDocumentRegistry';
 import type { PageTextExtraction, PageTextExtractor } from './index';
+import type { LocalOcrStore } from '../../pdf-local-ocr/model/localOcrStore';
+import { pageTextString } from '../../pdf-local-ocr/model/ocrText';
 
 interface ReadableTextItem {
   readonly str: string;
@@ -136,6 +138,7 @@ async function extractPageText(
 
 export function createPdfPageTextExtractor(
   registry: SourceDocumentRegistry,
+  localOcr: Pick<LocalOcrStore, 'getText'> | null = null,
 ): PageTextExtractor {
   return async (
     page: WorkspacePage,
@@ -156,7 +159,22 @@ export function createPdfPageTextExtractor(
       const pdfPage = await lease.page;
       if (signal.aborted)
         throw new DOMException('Search cancelled.', 'AbortError');
-      return await extractPageText(pdfPage, maximumCharacters, signal);
+      const extracted = await extractPageText(
+        pdfPage,
+        maximumCharacters,
+        signal,
+      );
+      if (extracted.text) return extracted;
+      // Scanned pages: fall back to words recognized locally in the browser.
+      const recognized = localOcr?.getText(
+        page.sourceDocumentId,
+        page.sourcePageIndex,
+      );
+      if (!recognized) return extracted;
+      const text = normalizeExtractedDisplayText(pageTextString(recognized));
+      return text.length > maximumCharacters
+        ? { text: text.slice(0, maximumCharacters), truncated: true }
+        : { text, truncated: false };
     } finally {
       lease.release(true);
     }

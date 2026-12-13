@@ -1,3 +1,4 @@
+import type { OcrPageText } from '../../features/pdf-local-ocr/model/ocrText';
 import type {
   SourceDocumentId,
   WorkspacePage,
@@ -30,6 +31,11 @@ export interface ExportWorkspaceRequest {
   readonly watermark?: WatermarkConfig | null;
   /** Export-owned copies of the trusted bundled document-content font bytes. */
   readonly fontAssets?: FontAssetSnapshot;
+  /**
+   * Browser-local OCR words by workspace page id, added as invisible text.
+   * Never supplied for pages with redactions, which export as images.
+   */
+  readonly localOcrTextByPage?: ReadonlyMap<string, OcrPageText>;
 }
 
 export type ExportProgress =

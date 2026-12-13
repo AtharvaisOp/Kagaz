@@ -28,7 +28,19 @@ export function downloadPdf(
   adapter: DownloadAdapter = defaultDownloadAdapter(),
 ): void {
   const copy = bytes.slice();
-  const blob = adapter.createBlob([copy], { type: 'application/pdf' });
+  downloadBlob(
+    adapter.createBlob([copy], { type: 'application/pdf' }),
+    fileName,
+    adapter,
+  );
+}
+
+/** Saves any Blob (a PDF, an image or a ZIP) through a temporary object URL. */
+export function downloadBlob(
+  blob: Blob,
+  fileName: string,
+  adapter: DownloadAdapter = defaultDownloadAdapter(),
+): void {
   const objectUrl = adapter.createObjectUrl(blob);
   const anchor = adapter.createAnchor();
   anchor.href = objectUrl;

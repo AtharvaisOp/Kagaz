@@ -35,6 +35,8 @@ export async function uploadHeavyPdf<M>(
         readonly file?: never;
         readonly field: string;
         readonly value: string;
+        /** Additional fixed option fields, appended after the primary field. */
+        readonly extraFields?: Readonly<Record<string, string>>;
       }
     | {
         readonly file: File;
@@ -42,6 +44,7 @@ export async function uploadHeavyPdf<M>(
         readonly bytes?: never;
         readonly field?: never;
         readonly value?: never;
+        readonly extraFields?: never;
       }
   ) & {
     readonly signal: AbortSignal;
@@ -79,6 +82,8 @@ export async function uploadHeavyPdf<M>(
       'workspace.pdf',
     );
   if (options.field) form.append(options.field, options.value);
+  for (const [name, value] of Object.entries(options.extraFields ?? {}))
+    form.append(name, value);
   // Fetch has no trustworthy upload percentage. Report an indeterminate network stage.
   onProcessing();
   let response: Response;

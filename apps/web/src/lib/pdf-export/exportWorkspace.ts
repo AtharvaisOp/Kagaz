@@ -195,7 +195,11 @@ export async function exportWorkspace(
             assets.snapshotFontAssets(fontIds, options.signal),
           ),
     ]);
-  const { PDFDocument, degrees } = pdfLib;
+  const { PDFDocument, degrees, StandardFonts } = pdfLib;
+  const localOcrText =
+    request.localOcrTextByPage && request.localOcrTextByPage.size > 0
+      ? await import('./localOcrText')
+      : null;
   const redactionFinalization = hasRedactions
     ? await import('./redactions/finalizeRedactions')
     : null;
@@ -443,6 +447,7 @@ export async function exportWorkspace(
             fontAssets,
           )
         : null;
+    let ocrFont: Awaited<ReturnType<typeof output.embedFont>> | null = null;
     for (const [index, workspacePage] of pages.entries()) {
       throwIfAborted(options.signal);
       const sourceDocument = sourceDocuments.get(
@@ -495,6 +500,12 @@ export async function exportWorkspace(
           annotationContext,
         );
         throwIfAborted(options.signal);
+
+        const ocrText = request.localOcrTextByPage?.get(workspacePage.id);
+        if (ocrText && localOcrText) {
+          ocrFont ??= await output.embedFont(StandardFonts.Helvetica);
+          localOcrText.drawInvisibleOcrText(copiedPage, ocrText, ocrFont);
+        }
 
         if (
           watermarkContext &&
