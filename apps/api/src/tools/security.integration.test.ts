@@ -13,6 +13,8 @@ import { PDFDocument } from 'pdf-lib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runNative, type NativeRequest } from './nativeRunner.js';
 import {
+  SECURITY_POLICY,
+  encryptionArguments,
   isValidPassword,
   protectPdf,
   unlockPdf,
@@ -74,6 +76,41 @@ describe('password validation', () => {
       expect(isValidPassword(`ab${control}cd`)).toBe(false);
     expect(isValidPassword('ab cd')).toBe(false);
     expect(isValidPassword('ab\ud800cd')).toBe(false);
+  });
+});
+
+describe('qpdf encryption under the production limits', () => {
+  // Diagnostic for platform differences: the service hides native output, so
+  // a failure here reports qpdf's own exit status and messages (test
+  // passwords only) instead of a bare processing-failed.
+  it('encrypts with the argument file and resource limits the service uses', async () => {
+    const input = join(root, 'in.pdf');
+    const argfile = join(root, 'args');
+    const output = join(root, 'out.pdf');
+    await writeFile(input, await samplePdf(1));
+    await writeFile(
+      argfile,
+      `${encryptionArguments('user-test', 'owner-test', allowAll).join('\n')}\n`,
+      { mode: 0o600 },
+    );
+    try {
+      const result = await runNative({
+        executable: qpdf,
+        args: [input, `@${argfile}`, output],
+        cwd: root,
+        signal: signal(),
+        timeoutMs: SECURITY_POLICY.timeoutMs,
+        limits: SECURITY_POLICY.limits,
+      });
+      expect(
+        [0, 3],
+        `qpdf exited ${result.exitCode}: ${result.stderr || result.stdout}`,
+      ).toContain(result.exitCode);
+    } finally {
+      await rm(input, { force: true });
+      await rm(argfile, { force: true });
+      await rm(output, { force: true });
+    }
   });
 });
 

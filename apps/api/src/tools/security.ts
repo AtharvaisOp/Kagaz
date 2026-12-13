@@ -185,7 +185,10 @@ export async function protectPdf(
     ),
     (argfile) => run([input, `@${argfile}`, output]),
   );
-  if (encrypted.exitCode !== 0) throw new HeavyToolError('processing-failed');
+  // Exit 3 means qpdf finished with warnings (some builds warn about their
+  // crypto setup); the output is verified strictly below either way.
+  if (encrypted.exitCode !== 0 && encrypted.exitCode !== 3)
+    throw new HeavyToolError('processing-failed');
   let outputBytes: number;
   try {
     outputBytes = await pdfHeader(output, SECURITY_POLICY.outputBytes);
