@@ -3735,3 +3735,259 @@ input:focus-visible + * {
   padding-left: 0;
   border-left: 0;
 }
+
+/* Browser-only page tools: page numbers, crop, metadata. */
+.page-tool-dialog {
+  width: min(calc(100vw - 32px), 540px);
+  max-width: none;
+}
+
+.page-tool-form {
+  display: grid;
+  gap: 20px;
+}
+
+.page-tool-choice {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.page-tool-choice legend {
+  margin-bottom: 12px;
+  padding: 0;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.page-tool-choice:disabled {
+  opacity: 0.6;
+}
+
+.page-tool-choice .extract-dialog-hint {
+  margin: 0;
+}
+
+.page-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.page-tool-grid-3 {
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+}
+
+.page-tool-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.page-tool-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.page-tool-dialog .page-tool-field label {
+  margin: 0;
+  color: #a1a1aa;
+  font-size: 11px;
+}
+
+.page-tool-dialog .page-tool-field input,
+.page-tool-dialog select {
+  min-height: 38px;
+}
+
+.page-tool-dialog select {
+  width: 100%;
+  padding: 0 10px;
+  border: 1px solid #52525b;
+  border-radius: 7px;
+  outline: 0;
+  color: #ffffff;
+  background: #111111;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.page-tool-dialog select:focus-visible {
+  border-color: #06b6d4;
+  box-shadow: 0 0 0 3px rgb(6 182 212 / 16%);
+}
+
+.page-tool-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.page-tool-dialog .page-tool-segmented label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid #27272a;
+  border-radius: 8px;
+  color: #e4e4e7;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease;
+}
+
+.page-tool-dialog .page-tool-segmented label:hover,
+.page-tool-dialog .page-tool-segmented label:has(:checked) {
+  border-color: #06b6d4;
+  background: #151e20;
+}
+
+.page-tool-dialog .page-tool-segmented label:has(:focus-visible),
+.page-tool-position-option:has(:focus-visible) {
+  outline: 2px solid #06b6d4;
+  outline-offset: 2px;
+}
+
+.page-tool-dialog input[type='radio'] {
+  width: 14px;
+  min-height: 14px;
+  margin: 0;
+  padding: 0;
+  accent-color: #06b6d4;
+}
+
+/* A miniature page: the six radios sit where the number will print. */
+.page-tool-position {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: 1fr 1fr;
+  gap: 52px 10px;
+  width: 132px;
+  padding: 10px;
+  border: 1px solid #3f3f46;
+  border-radius: 1px;
+  background: #111111;
+}
+
+.page-tool-dialog .page-tool-position-option {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 22px;
+  margin: 0;
+  border: 1px solid #27272a;
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease;
+}
+
+.page-tool-dialog .page-tool-position-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-height: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.page-tool-position-option span {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: #52525b;
+}
+
+.page-tool-dialog .page-tool-position-option:hover,
+.page-tool-dialog .page-tool-position-option:has(:checked) {
+  border-color: #f97316;
+}
+
+.page-tool-position-option:has(:checked) span {
+  background: #f97316;
+}
+
+.page-tool-sample {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 0 0;
+  border-top: 1px solid #27272a;
+  font-size: 11px;
+  color: #a1a1aa;
+}
+
+.page-tool-sample strong {
+  overflow: hidden;
+  color: #ffffff;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-tool-success {
+  margin: 0;
+  color: #e4e4e7;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.page-tool-preview {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #27272a;
+  border-radius: 1px;
+  background: #111111;
+}
+
+.page-tool-preview svg {
+  flex-shrink: 0;
+  width: 96px;
+  height: 120px;
+}
+
+.page-tool-preview .page {
+  fill: #f4f4f5;
+}
+
+.page-tool-preview .trimmed {
+  fill: rgb(15 15 15 / 72%);
+}
+
+.page-tool-preview .kept {
+  fill: none;
+  stroke: #06b6d4;
+}
+
+.page-tool-preview figcaption {
+  color: #a1a1aa;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+@media (max-width: 520px) {
+  .page-tool-grid,
+  .page-tool-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page-tool-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
