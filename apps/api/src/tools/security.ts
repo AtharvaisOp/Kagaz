@@ -74,12 +74,12 @@ export interface ProtectionRequest {
  */
 async function withSecretFile<T>(
   directory: string,
-  lines: readonly string[],
+  content: string,
   use: (path: string) => Promise<T>,
 ): Promise<T> {
   const path = join(directory, `secret-${randomBytes(8).toString('hex')}`);
   try {
-    await writeFile(path, `${lines.join('\n')}\n`, {
+    await writeFile(path, content, {
       flag: 'wx',
       mode: 0o600,
     });
@@ -93,27 +93,37 @@ function yesNo(value: boolean): 'y' | 'n' {
   return value ? 'y' : 'n';
 }
 
-/** qpdf --encrypt options. Passwords are included, so these go to an argfile. */
-export function encryptionArguments(
+/**
+ * A qpdf job (--job-json-file) that encrypts input into output. Passwords are
+ * included, so it goes to a secret file. Job JSON is used instead of an
+ * @argfile: some qpdf 12 builds left the argfile unexpanded, and JSON needs no
+ * quoting for passwords that contain spaces, dashes or a leading @.
+ */
+export function encryptionJob(
+  input: string,
+  output: string,
   userPassword: string,
   ownerPassword: string,
   permissions: PdfPermissions,
-): string[] {
-  return [
-    '--encrypt',
-    `--user-password=${userPassword}`,
-    `--owner-password=${ownerPassword}`,
-    '--bits=256',
-    `--print=${permissions.print ? 'full' : 'none'}`,
-    `--extract=${yesNo(permissions.copy)}`,
-    // Screen readers keep text access regardless of the copy setting.
-    '--accessibility=y',
-    `--modify-other=${yesNo(permissions.modify)}`,
-    `--assemble=${yesNo(permissions.modify)}`,
-    `--annotate=${yesNo(permissions.annotate)}`,
-    `--form=${yesNo(permissions.annotate)}`,
-    '--',
-  ];
+): string {
+  return JSON.stringify({
+    inputFile: input,
+    outputFile: output,
+    encrypt: {
+      userPassword,
+      ownerPassword,
+      '256bit': {
+        print: permissions.print ? 'full' : 'none',
+        extract: yesNo(permissions.copy),
+        // Screen readers keep text access regardless of the copy setting.
+        accessibility: 'y',
+        modifyOther: yesNo(permissions.modify),
+        assemble: yesNo(permissions.modify),
+        annotate: yesNo(permissions.annotate),
+        form: yesNo(permissions.annotate),
+      },
+    },
+  });
 }
 
 function commandRunner(
@@ -178,12 +188,14 @@ export async function protectPdf(
     request.ownerPassword ?? randomBytes(32).toString('base64url');
   const encrypted = await withSecretFile(
     cwd,
-    encryptionArguments(
+    encryptionJob(
+      input,
+      output,
       request.userPassword,
       ownerPassword,
       request.permissions,
     ),
-    (argfile) => run([input, `@${argfile}`, output]),
+    (jobFile) => run([`--job-json-file=${jobFile}`]),
   );
   // Exit 3 means qpdf finished with warnings (some builds warn about their
   // crypto setup); the output is verified strictly below either way.
@@ -198,8 +210,10 @@ export async function protectPdf(
       throw new HeavyToolError('processing-failed');
     if ((await run(['--requires-password', output])).exitCode !== 0)
       throw new HeavyToolError('processing-failed');
-    const reopened = await withSecretFile(cwd, [request.userPassword], (file) =>
-      run([`--password-file=${file}`, '--show-npages', output]),
+    const reopened = await withSecretFile(
+      cwd,
+      `${request.userPassword}\n`,
+      (file) => run([`--password-file=${file}`, '--show-npages', output]),
     );
     if (reopened.exitCode !== 0 || Number(reopened.stdout.trim()) !== pages)
       throw new HeavyToolError('processing-failed');
@@ -231,7 +245,7 @@ export async function unlockPdf(
   if (encrypted.exitCode !== 0) throw new HeavyToolError('invalid-pdf');
   const { pages, decrypted } = await withSecretFile(
     cwd,
-    [password],
+    `${password}\n`,
     async (file) => {
       const passwordArg = `--password-file=${file}`;
       // 3: encrypted and the supplied password opens it (as user or owner).

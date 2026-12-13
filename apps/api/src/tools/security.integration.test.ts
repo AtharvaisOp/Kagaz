@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runNative, type NativeRequest } from './nativeRunner.js';
 import {
   SECURITY_POLICY,
-  encryptionArguments,
+  encryptionJob,
   isValidPassword,
   protectPdf,
   unlockPdf,
@@ -85,18 +85,18 @@ describe('qpdf encryption under the production limits', () => {
   // passwords only) instead of a bare processing-failed.
   it('encrypts with the argument file and resource limits the service uses', async () => {
     const input = join(root, 'in.pdf');
-    const argfile = join(root, 'args');
+    const jobFile = join(root, 'job.json');
     const output = join(root, 'out.pdf');
     await writeFile(input, await samplePdf(1));
     await writeFile(
-      argfile,
-      `${encryptionArguments('user-test', 'owner-test', allowAll).join('\n')}\n`,
+      jobFile,
+      encryptionJob(input, output, 'user-test', 'owner-test', allowAll),
       { mode: 0o600 },
     );
     try {
       const result = await runNative({
         executable: qpdf,
-        args: [input, `@${argfile}`, output],
+        args: [`--job-json-file=${jobFile}`],
         cwd: root,
         signal: signal(),
         timeoutMs: SECURITY_POLICY.timeoutMs,
@@ -108,7 +108,7 @@ describe('qpdf encryption under the production limits', () => {
       ).toContain(result.exitCode);
     } finally {
       await rm(input, { force: true });
-      await rm(argfile, { force: true });
+      await rm(jobFile, { force: true });
       await rm(output, { force: true });
     }
   });
@@ -145,14 +145,14 @@ describe('real qpdf protect and unlock', () => {
         encryption: 'aes-256',
       });
       // Every argument list is free of both passwords; the encrypt step used
-      // an @argfile that existed with mode 0600 only while qpdf ran.
+      // a job file that existed with mode 0600 only while qpdf ran.
       for (const call of protectCalls.calls)
         for (const arg of call.args) {
           expect(arg).not.toContain(userPassword.trim());
           expect(arg).not.toContain(ownerPassword);
         }
       const encryptCall = protectCalls.calls.find((call) =>
-        call.args.some((arg) => arg.startsWith('@')),
+        call.args.some((arg) => arg.startsWith('--job-json-file=')),
       );
       expect(encryptCall?.secretModes).toEqual([0o600]);
       expect((await readdir(protectJob.directory)).sort()).toEqual([
@@ -269,15 +269,19 @@ describe('real qpdf protect and unlock', () => {
     const job = await createTempWorkspace(root);
     try {
       await writeFile(job.input, await samplePdf(1));
-      await writeFile(
-        join(job.directory, 'args'),
-        '--encrypt\n--user-password=\n--owner-password=owner\n--bits=256\n--print=none\n--\n',
-      );
       await qpdfRun(
-        [job.input, `@${join(job.directory, 'args')}`, job.output],
+        [
+          '--encrypt',
+          '--user-password=',
+          '--owner-password=owner',
+          '--bits=256',
+          '--print=none',
+          '--',
+          job.input,
+          job.output,
+        ],
         job.directory,
       );
-      await rm(join(job.directory, 'args'));
       await rename(job.output, job.input);
       await expect(
         unlockPdf(job.input, job.output, 'guess', signal(), { qpdf }),
