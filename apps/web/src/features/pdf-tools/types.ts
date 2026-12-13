@@ -33,7 +33,23 @@ export interface DerivativeToolProps {
   readonly onClose: () => void;
   /** Replaces the workspace with a PDF result; false when the user declines. */
   readonly onOpenInWorkspace?: (file: File) => boolean;
+  /**
+   * Document information of the file the first workspace page came from.
+   * The export writes a fresh document, so this is the only place the
+   * original title, author and so on survive.
+   */
+  readonly readSourceInfo?: () => Promise<SourceDocumentInfo | null>;
 }
+
+/** Info-dictionary strings of a source PDF; missing entries are omitted. */
+export type SourceDocumentInfo = Partial<
+  Readonly<
+    Record<
+      'title' | 'author' | 'subject' | 'keywords' | 'creator' | 'producer',
+      string
+    >
+  >
+>;
 
 /** Contract for a tool that starts from files other than the workspace. */
 export interface StandaloneToolProps {

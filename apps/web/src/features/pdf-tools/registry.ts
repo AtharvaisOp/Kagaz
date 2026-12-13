@@ -3,6 +3,9 @@ import { ConvertDialog } from '../office-conversion/ConvertDialog';
 import { PdfToImagesDialog } from '../pdf-to-images/PdfToImagesDialog';
 import { ProtectDialog } from '../pdf-security/ProtectDialog';
 import { UnlockDialog } from '../pdf-security/UnlockDialog';
+import { CropDialog } from '../pdf-crop/CropDialog';
+import { MetadataDialog } from '../pdf-metadata/MetadataDialog';
+import { PageNumbersDialog } from '../pdf-page-numbers/PageNumbersDialog';
 import type { ToolCategory, ToolDefinition } from './types';
 
 export const TOOL_CATEGORIES: readonly {
@@ -165,6 +168,33 @@ export const TOOLS: readonly ToolDefinition[] = [
     usesServer: false,
     kind: 'workspace',
     action: 'assistant',
+  },
+  {
+    id: 'page-numbers',
+    title: 'Page numbers',
+    summary: 'Add page numbers, Bates labels, headers and footers.',
+    category: 'edit',
+    usesServer: false,
+    kind: 'derivative',
+    Dialog: PageNumbersDialog,
+  },
+  {
+    id: 'crop',
+    title: 'Crop pages',
+    summary: 'Trim page margins on every page or a range.',
+    category: 'organize',
+    usesServer: false,
+    kind: 'derivative',
+    Dialog: CropDialog,
+  },
+  {
+    id: 'metadata',
+    title: 'Edit metadata',
+    summary: 'Change title and author, or strip all metadata.',
+    category: 'edit',
+    usesServer: false,
+    kind: 'derivative',
+    Dialog: MetadataDialog,
   },
 ];
 
