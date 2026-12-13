@@ -72,6 +72,9 @@ const FRIENDLY_ERRORS: Readonly<
   'unsupported-format': 'Choose a supported document format for conversion.',
   'unsafe-document': 'The document contains unsupported or unsafe content.',
   'conversion-failed': 'The document could not be safely converted.',
+  'invalid-password': 'The request included an invalid password.',
+  'wrong-password': 'The password is incorrect.',
+  'not-encrypted': 'This PDF is not password-protected.',
 };
 
 export async function uploadCompression(

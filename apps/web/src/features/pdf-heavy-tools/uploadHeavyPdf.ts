@@ -44,13 +44,15 @@ export async function uploadHeavyPdf<M>(
         readonly bytes?: never;
         readonly field?: never;
         readonly value?: never;
-        readonly extraFields?: never;
+        /** Fixed option fields sent after the file. */
+        readonly extraFields?: Readonly<Record<string, string>>;
       }
   ) & {
     readonly signal: AbortSignal;
     readonly onProcessing: () => void;
     readonly apiUrl: string;
-    readonly operation: 'compress' | 'ocr' | 'convert-to-pdf';
+    readonly operation:
+      'compress' | 'ocr' | 'convert-to-pdf' | 'protect' | 'unlock';
     readonly maximumInput: number;
     readonly sizeHeader: string;
     readonly errors: Readonly<Record<string, string>>;

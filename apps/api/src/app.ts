@@ -7,6 +7,8 @@ import {
   COMPRESSION_HEADERS,
   OCR_HEADERS,
   CONVERSION_HEADERS,
+  PROTECTION_HEADERS,
+  UNLOCK_HEADERS,
   ToolService,
 } from './tools/service.js';
 import { registerAssistantRoutes } from './assistant/routes.js';
@@ -23,9 +25,13 @@ export function createApp(
   app.use(
     cors({
       exposedHeaders: [
-        ...COMPRESSION_HEADERS,
-        ...OCR_HEADERS,
-        ...CONVERSION_HEADERS,
+        ...new Set([
+          ...COMPRESSION_HEADERS,
+          ...OCR_HEADERS,
+          ...CONVERSION_HEADERS,
+          ...PROTECTION_HEADERS,
+          ...UNLOCK_HEADERS,
+        ]),
       ],
       methods: ['GET', 'POST', 'OPTIONS'],
       origin(origin, callback) {
@@ -70,6 +76,13 @@ export function createApp(
   );
   app.post('/tools/convert-to-pdf', (request, response) =>
     tools.handle(request, response, 'convert-to-pdf'),
+  );
+
+  app.post('/tools/protect', (request, response) =>
+    tools.handle(request, response, 'protect'),
+  );
+  app.post('/tools/unlock', (request, response) =>
+    tools.handle(request, response, 'unlock'),
   );
 
   registerAssistantRoutes(app, assistant);
