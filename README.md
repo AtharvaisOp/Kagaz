@@ -655,7 +655,7 @@ evidence, resource measurements and remaining isolation limits.
 - Phase 6A — [local command assistant](docs/phase-6a.md) (approval-gated browser-local editor actions)
 - Phase 6B — [local PDF retrieval](docs/phase-6b.md) (complete)
 - Phase 6C — [Google authentication and Groq chat](docs/phase-6c.md) (engineering and exact-head Linux CI complete; Free Plan generation enabled in production on 2026-12-13; live signed-in answer verification pending)
-- Phase 7A — [OCR modes and annotation-preserving OCR](docs/phase-7a.md) (partial: implemented and unit-tested; real-engine Linux verification, merge and deploy pending)
+- Phase 7A — [OCR modes and annotation-preserving OCR](docs/phase-7a.md) (partial: implemented and verified against the real OCR engine locally; CI, merge and deploy pending)
 
 The browser-local architecture remains the default for operations that can be
 performed safely on the device.

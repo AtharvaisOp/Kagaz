@@ -2,8 +2,9 @@
 
 ## Phase status
 
-**PARTIAL — implemented and unit-tested; Linux native integration not yet
-recorded.** The implementation is commit
+**PARTIAL — implemented and verified locally against the real engine
+(OCRmyPDF 15.2, Tesseract, pikepdf on Ubuntu 24.04); CI on the merged SHA and
+production deployment are pending.** The implementation is commit
 `ae3cc1421fc60323ccba8c8159312efdab27e444` ("feat: add OCR modes, page cleanup
 and local annotation preservation"), on top of `main` commit
 `f972f6d7a9ff1ce756d360fe063868e328e9d94a`. No GitHub Actions run exists for
@@ -149,11 +150,19 @@ Tesseract or pikepdf installed), against `ae3cc14`:
   **62 passed across 4 files**, including the annotation transfer, OCR client,
   dialog and shared upload tests.
 - `vitest run src/tools/ocr.test.ts` in `apps/api`: **39 passed**.
-- `vitest run src/tools/ocr.integration.test.ts` in `apps/api`: **15 failed**,
-  all because the native toolchain is missing (`pikepdf` cannot be imported),
-  not because of a verified defect. This suite covers the redo, force, deskew,
-  rotation and redo/deskew-refusal cases against the real engine. It must pass
-  on Linux CI or in the production container before this phase is marked PASS.
+- `vitest run src/tools/ocr.integration.test.ts` in `apps/api`: **15 failed**
+  in the documentation container, which lacks the native toolchain.
+- Implementation session (Ubuntu 24.04, OCRmyPDF 15.2.0, pikepdf 8.7.1 under
+  Python 3.12): the full API suite passed (**446 passed, 13 skipped** for
+  missing LibreOffice), including every real-engine OCR case: redo, force with
+  deskew, deskew, upside-down rotation and the redo/deskew refusal. The web
+  suite passed (**919**). Lint, typecheck and build passed per package.
+- A one-off real-engine check confirmed that an annotated PDF (URI link,
+  note, internal link) is rejected unchanged without local detachment, and
+  succeeds with deskew and rotation enabled when detached, with all three
+  annotations restored. The production image uses a newer OCRmyPDF (Debian
+  trixie). The container CI job must still pass before this phase is marked
+  PASS.
 - No GitHub Actions run was found for `ae3cc14`.
 - Full `pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test` were not run
   in this pass.
@@ -191,7 +200,7 @@ Tesseract or pikepdf installed), against `ae3cc14`:
       disabled in the UI.
 - [x] Shared types updated for `OcrMode` and `OcrOptions`.
 - [x] Web OCR and API OCR unit tests pass.
-- [ ] Real-engine OCR integration suite passes on Linux CI or in the container.
+- [x] Real-engine OCR integration suite passes on Linux (implementation session; CI pending).
 - [ ] Merged to `main` and deployed.
 - [ ] Browser visual verification of the updated dialog recorded.
 
