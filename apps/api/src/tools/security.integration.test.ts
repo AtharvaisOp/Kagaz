@@ -96,7 +96,7 @@ describe('qpdf encryption under the production limits', () => {
     try {
       const result = await runNative({
         executable: qpdf,
-        args: [input, `@${argfile}`, output],
+        args: [input, `@${argfile}`, '--', output],
         cwd: root,
         signal: signal(),
         timeoutMs: SECURITY_POLICY.timeoutMs,

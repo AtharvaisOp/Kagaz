@@ -112,7 +112,6 @@ export function encryptionArguments(
     `--assemble=${yesNo(permissions.modify)}`,
     `--annotate=${yesNo(permissions.annotate)}`,
     `--form=${yesNo(permissions.annotate)}`,
-    '--',
   ];
 }
 
@@ -183,7 +182,9 @@ export async function protectPdf(
       ownerPassword,
       request.permissions,
     ),
-    (argfile) => run([input, `@${argfile}`, output]),
+    // `--` closes the encryption options on the command line: qpdf 12 no
+    // longer treats a `--` read from an argument file as that terminator.
+    (argfile) => run([input, `@${argfile}`, '--', output]),
   );
   // Exit 3 means qpdf finished with warnings (some builds warn about their
   // crypto setup); the output is verified strictly below either way.
