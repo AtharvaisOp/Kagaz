@@ -21,17 +21,7 @@ export function FileIssueList({
         {issues.map((issue, index) => (
           <li key={`${issue.fileName}-${index}`}>
             <strong>{issue.fileName}</strong>
-            <span>
-              {issue.message}
-              {issue.action ? (
-                <>
-                  {' '}
-                  <a className="file-issue-action" href={issue.action.href}>
-                    {issue.action.label}
-                  </a>
-                </>
-              ) : null}
-            </span>
+            <span>{issue.message}</span>
           </li>
         ))}
       </ul>

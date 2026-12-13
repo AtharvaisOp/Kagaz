@@ -1,8 +1,6 @@
 import { ImagesToPdfDialog } from '../images-to-pdf/ImagesToPdfDialog';
 import { ConvertDialog } from '../office-conversion/ConvertDialog';
 import { PdfToImagesDialog } from '../pdf-to-images/PdfToImagesDialog';
-import { ProtectDialog } from '../pdf-security/ProtectDialog';
-import { UnlockDialog } from '../pdf-security/UnlockDialog';
 import { CropDialog } from '../pdf-crop/CropDialog';
 import { MetadataDialog } from '../pdf-metadata/MetadataDialog';
 import { PageNumbersDialog } from '../pdf-page-numbers/PageNumbersDialog';
@@ -96,24 +94,6 @@ export const TOOLS: readonly ToolDefinition[] = [
     usesServer: false,
     kind: 'workspace',
     action: 'redact',
-  },
-  {
-    id: 'protect',
-    title: 'Protect PDF',
-    summary: 'Add an open password and AES-256 encryption.',
-    category: 'security',
-    usesServer: true,
-    kind: 'derivative',
-    Dialog: ProtectDialog,
-  },
-  {
-    id: 'unlock',
-    title: 'Unlock PDF',
-    summary: 'Remove a password you know from an encrypted PDF.',
-    category: 'security',
-    usesServer: true,
-    kind: 'standalone',
-    Dialog: UnlockDialog,
   },
   {
     id: 'compress',
