@@ -907,7 +907,8 @@ input:focus-visible + * {
 }
 
 .export-status,
-.export-error {
+.export-error,
+.export-safety-notice {
   position: absolute;
   right: clamp(16px, 3vw, 40px);
   bottom: -30px;
@@ -925,10 +926,21 @@ input:focus-visible + * {
   letter-spacing: 0.02em;
 }
 
-.export-error {
+.export-error,
+.export-safety-notice {
   border-color: #7c2d12;
   color: #fed7aa;
   background: #2a1912;
+}
+
+/*
+ * Out of flow like the other export messages: it appears while a field or
+ * text edit has focus and disappears on blur, so in flow it would resize the
+ * toolbar mid-click and move the controls under the pointer.
+ */
+.export-safety-notice {
+  max-width: min(420px, calc(100vw - 32px));
+  pointer-events: none;
 }
 
 .export-status-dot {
@@ -2478,7 +2490,8 @@ input:focus-visible + * {
   }
 
   .export-status,
-  .export-error {
+  .export-error,
+  .export-safety-notice {
     right: 14px;
     bottom: -32px;
     max-width: calc(100vw - 28px);
