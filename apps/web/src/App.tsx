@@ -17,6 +17,10 @@ import { usePdfWatermarks } from './features/pdf-watermarks/hooks/usePdfWatermar
 import { ConvertDialog } from './features/office-conversion/ConvertDialog';
 import { LocalOcrContext } from './features/pdf-local-ocr/localOcrContext';
 import { useAutoLocalOcr } from './features/pdf-local-ocr/useAutoLocalOcr';
+import { ToolList } from './features/pdf-tools/ToolList';
+import { TOOL_CATEGORIES, findTool } from './features/pdf-tools/registry';
+import { useToolRoute } from './features/pdf-tools/toolRoute';
+import type { ToolLaunch } from './features/pdf-tools/types';
 
 import type { FileLoadIssue } from './features/pdf-workspace/loading/types';
 
@@ -32,6 +36,10 @@ export function App() {
     window.requestAnimationFrame(() => convertTrigger.current?.focus());
   }, []);
   const [zoom, setZoom] = useState(100);
+  const route = useToolRoute();
+  const routeTool = findTool(route.toolId);
+  const [toolLaunch, setToolLaunch] = useState<ToolLaunch | null>(null);
+  const launchNonce = useRef(0);
   const {
     workspace,
     registry,
@@ -92,6 +100,12 @@ export function App() {
     selectionIssues: readonly FileLoadIssue[],
   ) => {
     setZoom(100);
+    // A PDF picked on a tool's page opens that tool once the workspace loads.
+    setToolLaunch(
+      routeTool && routeTool.kind !== 'standalone'
+        ? { toolId: routeTool.id, nonce: ++launchNonce.current }
+        : null,
+    );
     openInitialFiles(files, selectionIssues);
   };
 
@@ -119,6 +133,7 @@ export function App() {
   const handleStartOver = () => {
     if (startOver(editorsHaveUnsavedWork, resetEditors)) {
       setZoom(100);
+      setToolLaunch(null);
     }
   };
 
@@ -136,6 +151,8 @@ export function App() {
       return false;
     }
     setZoom(100);
+    // A result opens as a plain document, not into the tool that made it.
+    setToolLaunch(null);
     openInitialFiles([file]);
     focusViewerOnLoad.current = true;
     // The dialog and its opener unmount; keep focus inside the app meanwhile.
@@ -147,6 +164,12 @@ export function App() {
   const openConvertedResult = (file: File): boolean => {
     if (!openDerivative(file)) return false;
     setConvertOpen(false);
+    return true;
+  };
+  const openStandaloneResult = (file: File): boolean => {
+    if (!openDerivative(file)) return false;
+    setToolLaunch(null);
+    route.clearTool();
     return true;
   };
   useEffect(() => {
@@ -180,15 +203,55 @@ export function App() {
         {workspace.sessionStatus === 'empty' && loading.status === 'idle' ? (
           <section className="upload-layout">
             <div className="ambient-grid" aria-hidden="true" />
-            <div className="intro-copy">
-              <p className="eyebrow">A clearer way through PDFs</p>
-              <h1>Your documents. Your browser. Nothing in between.</h1>
-              <p>
-                Kagaz opens PDFs locally, keeping the first step of your
-                workflow private and immediate.
-              </p>
-            </div>
-            <FilePicker onSelect={handleInitialSelection} issues={issues} />
+            {routeTool ? (
+              <div className="intro-copy tool-intro" key={routeTool.id}>
+                <p className="eyebrow">
+                  <a className="tool-back-link" href="#/">
+                    All tools
+                  </a>
+                  {' / '}
+                  {TOOL_CATEGORIES.find(
+                    (category) => category.id === routeTool.category,
+                  )?.label ?? ''}
+                </p>
+                <h1>{routeTool.title}</h1>
+                <p>
+                  {routeTool.summary}{' '}
+                  {routeTool.usesServer
+                    ? 'This tool sends a temporary copy to the Kagaz server; it is not stored.'
+                    : 'Runs entirely in your browser; the file never leaves this device.'}
+                </p>
+              </div>
+            ) : (
+              <div className="intro-copy">
+                <p className="eyebrow">A clearer way through PDFs</p>
+                <h1>Your documents. Your browser. Nothing in between.</h1>
+                <p>
+                  Kagaz opens PDFs locally, keeping the first step of your
+                  workflow private and immediate.
+                </p>
+              </div>
+            )}
+            {routeTool?.kind === 'standalone' ? (
+              <routeTool.Dialog
+                key={routeTool.id}
+                onClose={route.clearTool}
+                onOpenInWorkspace={openStandaloneResult}
+              />
+            ) : (
+              <FilePicker onSelect={handleInitialSelection} issues={issues} />
+            )}
+            {routeTool ? null : (
+              <section
+                className="tool-directory"
+                aria-labelledby="tool-directory-title"
+              >
+                <h2 id="tool-directory-title" className="tool-directory-title">
+                  Every tool, one workspace
+                </h2>
+                <ToolList headingLevel="h3" />
+              </section>
+            )}
           </section>
         ) : null}
         {workspace.sessionStatus === 'empty' && loading.status === 'loading' ? (
@@ -230,6 +293,7 @@ export function App() {
             watermarkController={watermarkController}
             prepareWorkspace={pdfExport.prepareWorkspace}
             onOpenDerivative={openDerivative}
+            toolLaunch={toolLaunch}
           />
         ) : null}
       </main>
