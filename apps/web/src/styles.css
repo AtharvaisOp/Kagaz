@@ -3552,3 +3552,186 @@ input:focus-visible + * {
 .local-ocr-chip {
   white-space: nowrap;
 }
+
+/* Tool directory: landing list and in-editor "All tools" menu. */
+.tool-directory {
+  width: min(100%, 1120px);
+  padding-top: clamp(8px, 2vw, 24px);
+  border-top: 1px solid #27272a;
+  animation: reveal-up 620ms 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tool-directory-title {
+  margin: 24px 0 28px;
+  color: #ffffff;
+  font-size: clamp(1.4rem, 2.4vw, 1.9rem);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+.tool-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 28px 24px;
+}
+
+.tool-category ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tool-category-label {
+  margin: 0 0 10px;
+  color: #f97316;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.tool-entry {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 12px;
+  margin-left: -12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tool-entry:hover {
+  border-color: #27272a;
+  background: #1a1a1a;
+  transform: translateX(2px);
+}
+
+.tool-entry:active {
+  transform: translateX(2px) scale(0.99);
+}
+
+.tool-entry:focus-visible {
+  outline: 2px solid #06b6d4;
+  outline-offset: 2px;
+}
+
+.tool-entry-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.tool-entry-summary {
+  color: #a1a1aa;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.tool-entry-tag {
+  padding: 1px 7px;
+  border: 1px solid #3f3f46;
+  border-radius: 9999px;
+  color: #a1a1aa;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tool-back-link {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+
+.tool-back-link:focus-visible {
+  outline: 2px solid #06b6d4;
+  outline-offset: 3px;
+}
+
+.tools-menu-dialog {
+  width: min(100% - 32px, 880px);
+  max-height: calc(100dvh - 40px);
+  margin: auto;
+  overflow-y: auto;
+  color: #e4e4e7;
+  animation: compression-enter 160ms ease-out;
+}
+
+.tools-menu-dialog .tool-list {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  margin-top: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-entry:hover,
+  .tool-entry:active {
+    transform: none;
+  }
+}
+
+/* Keep labels on one line; when space runs out, whole buttons wrap instead. */
+.viewer-toolbar .toolbar-button {
+  white-space: nowrap;
+}
+
+.viewer-toolbar .toolbar-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Start over is a reset, not a destination: an icon keeps the row short. */
+.viewer-toolbar .start-over-button {
+  width: 38px;
+  padding: 0;
+  font-size: 0;
+}
+
+.viewer-toolbar .document-meta {
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.document-details {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+/* Status, not an action: a quiet inline toggle under the file name. */
+.viewer-toolbar .document-meta .local-ocr-chip {
+  height: auto;
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+}
+
+.viewer-toolbar .document-meta .local-ocr-chip:hover {
+  color: #ffffff;
+  background: transparent;
+}
+
+.viewer-toolbar .document-details .document-pages {
+  padding-left: 0;
+  border-left: 0;
+}

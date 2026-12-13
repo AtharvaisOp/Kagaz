@@ -3,6 +3,7 @@ import {
   CloseIcon,
   DownloadIcon,
   FileIcon,
+  GridIcon,
   MinusIcon,
   PagesIcon,
   PlusIcon,
@@ -44,6 +45,8 @@ interface ViewerToolbarProps {
   readonly onOpenOcr: () => void;
   readonly assistantTriggerRef: RefObject<HTMLButtonElement | null>;
   readonly onOpenAssistant: () => void;
+  readonly toolsTriggerRef: RefObject<HTMLButtonElement | null>;
+  readonly onOpenTools: () => void;
 }
 
 export function ViewerToolbar({
@@ -73,6 +76,8 @@ export function ViewerToolbar({
   onOpenOcr,
   assistantTriggerRef,
   onOpenAssistant,
+  toolsTriggerRef,
+  onOpenTools,
 }: ViewerToolbarProps) {
   const exporting = exportState.status === 'exporting';
   const exportStatus = exportState.progress
@@ -97,9 +102,12 @@ export function ViewerToolbar({
         <span className="document-name" title={sourceLabel}>
           {sourceLabel}
         </span>
-        <span className="document-pages">
-          {sourceCount} {sourceCount === 1 ? 'PDF' : 'PDFs'} · {pageCount}{' '}
-          {pageCount === 1 ? 'page' : 'pages'}
+        <span className="document-details">
+          <span className="document-pages">
+            {sourceCount} {sourceCount === 1 ? 'PDF' : 'PDFs'} · {pageCount}{' '}
+            {pageCount === 1 ? 'page' : 'pages'}
+          </span>
+          <LocalOcrStatusChip />
         </span>
       </div>
       <div className="toolbar-actions">
@@ -167,6 +175,16 @@ export function ViewerToolbar({
           Pages
         </button>
         <button
+          ref={toolsTriggerRef}
+          className="toolbar-button tools-button"
+          type="button"
+          aria-haspopup="dialog"
+          onClick={onOpenTools}
+        >
+          <GridIcon className="size-4" />
+          All tools
+        </button>
+        <button
           ref={compressTriggerRef}
           className="toolbar-button compress-button"
           type="button"
@@ -175,7 +193,6 @@ export function ViewerToolbar({
         >
           Compress PDF
         </button>
-        <LocalOcrStatusChip />
         <button
           ref={ocrTriggerRef}
           className="toolbar-button ocr-button"
@@ -196,6 +213,7 @@ export function ViewerToolbar({
         <button
           className="toolbar-button start-over-button"
           type="button"
+          title="Start over"
           onMouseDown={(event) => event.preventDefault()}
           onClick={onStartOver}
         >
