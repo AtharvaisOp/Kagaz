@@ -80,6 +80,8 @@ interface PdfViewerProps {
   readonly redactionController: PdfRedactionController;
   readonly watermarkController: PdfWatermarkController;
   readonly prepareWorkspace: PdfExportController['prepareWorkspace'];
+  /** Replaces the workspace with a server-tool result after the unsaved-work guard. */
+  readonly onOpenDerivative: (file: File) => boolean;
 }
 
 function getSourceLabel(
@@ -131,6 +133,7 @@ export function PdfViewer({
   redactionController,
   watermarkController,
   prepareWorkspace,
+  onOpenDerivative,
 }: PdfViewerProps) {
   const {
     active: redactionActive,
@@ -252,7 +255,11 @@ export function PdfViewer({
   }, []);
 
   return (
-    <section className="viewer" aria-label={`Viewing ${sourceLabel}`}>
+    <section
+      className="viewer"
+      aria-label={`Viewing ${sourceLabel}`}
+      tabIndex={-1}
+    >
       <ViewerToolbar
         sourceLabel={sourceLabel}
         sourceCount={readySourceCount}
@@ -307,6 +314,7 @@ export function PdfViewer({
               : exportBlockReason
           }
           onClose={closeOcr}
+          onOpenInWorkspace={onOpenDerivative}
         />
       ) : null}
       {compressOpen ? (
@@ -318,6 +326,7 @@ export function PdfViewer({
               : exportBlockReason
           }
           onClose={closeCompress}
+          onOpenInWorkspace={onOpenDerivative}
         />
       ) : null}
       <AnnotationToolbar

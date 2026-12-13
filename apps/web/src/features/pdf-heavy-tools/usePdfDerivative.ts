@@ -9,6 +9,34 @@ export type DerivativeState<M> =
   | { readonly status: 'error'; readonly message: string }
   | { readonly status: 'success'; readonly metadata: M };
 
+export interface DerivativeResult {
+  readonly bytes: Uint8Array;
+  readonly fileName: string;
+}
+
+/** Wrap result bytes as a PDF File so the workspace loader can consume them. */
+export function derivativeFile(result: DerivativeResult): File {
+  // slice() yields an ArrayBuffer-backed copy, which is a valid BlobPart.
+  return new File([result.bytes.slice()], result.fileName, {
+    type: 'application/pdf',
+  });
+}
+
+/**
+ * Hands the held result to `open`. The hook drops its own reference only when
+ * the workspace accepted the file, so a declined confirmation keeps Download
+ * working and an accepted one leaves a single owner of the bytes.
+ */
+export function handOffDerivative(
+  holder: { current: DerivativeResult | null },
+  open: (file: File) => boolean,
+): boolean {
+  const current = holder.current;
+  if (!current || !open(derivativeFile(current))) return false;
+  if (holder.current === current) holder.current = null;
+  return true;
+}
+
 export function usePdfDerivative<Selection, M>(
   prepareWorkspace: PdfExportController['prepareWorkspace'],
   upload: (
@@ -51,7 +79,7 @@ export function useDerivative<Selection, M>(
 ) {
   const [state, setState] = useState<DerivativeState<M>>({ status: 'idle' });
   const active = useRef<AbortController | null>(null);
-  const result = useRef<{ bytes: Uint8Array; fileName: string } | null>(null);
+  const result = useRef<DerivativeResult | null>(null);
   const cancel = useCallback(() => {
     active.current?.abort();
     active.current = null;
@@ -91,6 +119,8 @@ export function useDerivative<Selection, M>(
     if (result.current)
       downloadPdf(result.current.bytes, result.current.fileName);
   };
+  const openInWorkspace = (open: (file: File) => boolean) =>
+    handOffDerivative(result, open);
   const reset = () => {
     cancel();
     setState({ status: 'idle' });
@@ -102,5 +132,5 @@ export function useDerivative<Selection, M>(
     },
     [],
   );
-  return { state, start, cancel, reset, download };
+  return { state, start, cancel, reset, download, openInWorkspace };
 }

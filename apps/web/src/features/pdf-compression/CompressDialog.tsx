@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CompressionPreset } from '@kagaz/shared-types';
 import type { PdfExportController } from '../pdf-workspace/hooks/usePdfExport';
-import { DownloadIcon } from '../../components/icons';
+import { DerivativeResultActions } from '../pdf-heavy-tools/DerivativeResultActions';
 import { usePdfCompression } from './usePdfCompression';
 import { PdfToolDialog } from '../pdf-heavy-tools/PdfToolDialog';
 
@@ -38,10 +38,13 @@ export function CompressDialog({
   prepareWorkspace,
   blockReason,
   onClose,
+  onOpenInWorkspace,
 }: {
   readonly prepareWorkspace: PdfExportController['prepareWorkspace'];
   readonly blockReason: string | null;
   readonly onClose: () => void;
+  /** Replaces the workspace with the result; false when the user declines. */
+  readonly onOpenInWorkspace?: (file: File) => boolean;
 }) {
   const [preset, setPreset] = useState<CompressionPreset>('balanced');
   const compression = usePdfCompression(prepareWorkspace);
@@ -137,7 +140,8 @@ export function CompressDialog({
           ) : null}
         </div>
         <p className="compression-copy">
-          Creates a separate download. Your workspace stays unchanged.
+          Creates a separate PDF. Download it, or open it in Kagaz to replace
+          the current workspace.
         </p>
         <div className="extract-dialog-actions">
           <button
@@ -148,14 +152,15 @@ export function CompressDialog({
             {busy ? 'Cancel compression' : 'Close'}
           </button>
           {state.status === 'success' ? (
-            <button
-              type="button"
-              className="primary-button"
-              onClick={compression.download}
-            >
-              <DownloadIcon className="size-4" />
-              Download compressed PDF
-            </button>
+            <DerivativeResultActions
+              downloadLabel="Download compressed PDF"
+              onDownload={compression.download}
+              onOpenInWorkspace={
+                onOpenInWorkspace
+                  ? () => compression.openInWorkspace(onOpenInWorkspace)
+                  : undefined
+              }
+            />
           ) : (
             <button
               type="submit"
