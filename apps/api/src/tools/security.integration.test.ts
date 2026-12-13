@@ -83,7 +83,7 @@ describe('qpdf encryption under the production limits', () => {
   // Diagnostic for platform differences: the service hides native output, so
   // a failure here reports qpdf's own exit status and messages (test
   // passwords only) instead of a bare processing-failed.
-  it('encrypts with the argument file and resource limits the service uses', async () => {
+  it('encrypts and reopens through job files under the service resource limits', async () => {
     const input = join(root, 'in.pdf');
     const jobFile = join(root, 'job.json');
     const output = join(root, 'out.pdf');
@@ -106,6 +106,27 @@ describe('qpdf encryption under the production limits', () => {
         [0, 3],
         `qpdf exited ${result.exitCode}: ${result.stderr || result.stdout}`,
       ).toContain(result.exitCode);
+      await writeFile(
+        jobFile,
+        JSON.stringify({
+          inputFile: output,
+          password: 'user-test',
+          showNpages: '',
+        }),
+        { mode: 0o600 },
+      );
+      const reopened = await runNative({
+        executable: qpdf,
+        args: [`--job-json-file=${jobFile}`],
+        cwd: root,
+        signal: signal(),
+        timeoutMs: SECURITY_POLICY.timeoutMs,
+        limits: SECURITY_POLICY.limits,
+      });
+      expect(
+        reopened.stdout.trim(),
+        `qpdf exited ${reopened.exitCode}: ${reopened.stderr}`,
+      ).toBe('1');
     } finally {
       await rm(input, { force: true });
       await rm(jobFile, { force: true });
@@ -165,16 +186,8 @@ describe('real qpdf protect and unlock', () => {
         (await qpdfRun(['--requires-password', protectJob.output], root))
           .exitCode,
       ).toBe(0);
-      await writeFile(
-        join(protectJob.directory, 'owner'),
-        `${ownerPassword}\n`,
-      );
       const shown = await qpdfRun(
-        [
-          `--password-file=${join(protectJob.directory, 'owner')}`,
-          '--show-encryption',
-          protectJob.output,
-        ],
+        [`--password=${ownerPassword}`, '--show-encryption', protectJob.output],
         root,
       );
       expect(shown.stdout).toContain('Supplied password is owner password');
@@ -228,13 +241,8 @@ describe('real qpdf protect and unlock', () => {
         signal(),
         { qpdf },
       );
-      await writeFile(join(job.directory, 'user'), 'reader\n');
       const shown = await qpdfRun(
-        [
-          `--password-file=${join(job.directory, 'user')}`,
-          '--show-encryption',
-          job.output,
-        ],
+        ['--password=reader', '--show-encryption', job.output],
         root,
       );
       expect(shown.stdout).toContain('Supplied password is user password');

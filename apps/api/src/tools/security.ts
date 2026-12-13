@@ -96,8 +96,8 @@ function yesNo(value: boolean): 'y' | 'n' {
 /**
  * A qpdf job (--job-json-file) that encrypts input into output. Passwords are
  * included, so it goes to a secret file. Job JSON is used instead of an
- * @argfile: some qpdf 12 builds left the argfile unexpanded, and JSON needs no
- * quoting for passwords that contain spaces, dashes or a leading @.
+ * @argfile or --password-file: some qpdf 12 builds failed to read those, and
+ * JSON needs no quoting for passwords with spaces, dashes or a leading @.
  */
 export function encryptionJob(
   input: string,
@@ -124,6 +124,11 @@ export function encryptionJob(
       },
     },
   });
+}
+
+/** A qpdf job file that opens inputFile with a password; see encryptionJob. */
+function passwordJob(password: string, job: Record<string, string>): string {
+  return JSON.stringify({ ...job, password });
 }
 
 function commandRunner(
@@ -212,8 +217,11 @@ export async function protectPdf(
       throw new HeavyToolError('processing-failed');
     const reopened = await withSecretFile(
       cwd,
-      `${request.userPassword}\n`,
-      (file) => run([`--password-file=${file}`, '--show-npages', output]),
+      passwordJob(request.userPassword, {
+        inputFile: output,
+        showNpages: '',
+      }),
+      (file) => run([`--job-json-file=${file}`]),
     );
     if (reopened.exitCode !== 0 || Number(reopened.stdout.trim()) !== pages)
       throw new HeavyToolError('processing-failed');
@@ -243,31 +251,30 @@ export async function unlockPdf(
   const encrypted = await run(['--is-encrypted', input]);
   if (encrypted.exitCode === 2) throw new HeavyToolError('not-encrypted');
   if (encrypted.exitCode !== 0) throw new HeavyToolError('invalid-pdf');
-  const { pages, decrypted } = await withSecretFile(
-    cwd,
-    `${password}\n`,
-    async (file) => {
-      const passwordArg = `--password-file=${file}`;
-      // 3: encrypted and the supplied password opens it (as user or owner).
-      // 0: a password is still required, so the supplied one is wrong. This
-      // holds even for files with an empty user password: removing their
-      // restrictions requires the real owner password.
-      const check = await run([passwordArg, '--requires-password', input]);
-      if (check.exitCode === 0) throw new HeavyToolError('wrong-password');
-      if (check.exitCode !== 3) throw new HeavyToolError('invalid-pdf');
-      const pageInfo = await run([passwordArg, '--show-npages', input]);
-      const count = Number(pageInfo.stdout.trim());
-      if (pageInfo.exitCode !== 0 || !Number.isInteger(count) || count < 1)
-        throw new HeavyToolError('invalid-pdf');
-      if (count > SECURITY_POLICY.pages)
-        throw new HeavyToolError('unsupported-pdf', 'page-limit');
-      return {
-        pages: count,
-        // Exit 3 means qpdf recovered from warnings; the output is checked strictly below.
-        decrypted: await run([passwordArg, '--decrypt', input, output]),
-      };
-    },
-  );
+  // Each step is a qpdf job file holding the password, so it never reaches
+  // argv. 3: encrypted and the supplied password opens it (as user or owner).
+  // 0: a password is still required, so the supplied one is wrong. This holds
+  // even for files with an empty user password: removing their restrictions
+  // requires the real owner password.
+  const runJob = (job: Record<string, string>) =>
+    withSecretFile(cwd, passwordJob(password, job), (file) =>
+      run([`--job-json-file=${file}`]),
+    );
+  const check = await runJob({ inputFile: input, requiresPassword: '' });
+  if (check.exitCode === 0) throw new HeavyToolError('wrong-password');
+  if (check.exitCode !== 3) throw new HeavyToolError('invalid-pdf');
+  const pageInfo = await runJob({ inputFile: input, showNpages: '' });
+  const pages = Number(pageInfo.stdout.trim());
+  if (pageInfo.exitCode !== 0 || !Number.isInteger(pages) || pages < 1)
+    throw new HeavyToolError('invalid-pdf');
+  if (pages > SECURITY_POLICY.pages)
+    throw new HeavyToolError('unsupported-pdf', 'page-limit');
+  // Exit 3 means qpdf recovered from warnings; the output is checked strictly below.
+  const decrypted = await runJob({
+    inputFile: input,
+    decrypt: '',
+    outputFile: output,
+  });
   if (decrypted.exitCode !== 0 && decrypted.exitCode !== 3)
     throw new HeavyToolError('processing-failed');
   let outputBytes: number;
