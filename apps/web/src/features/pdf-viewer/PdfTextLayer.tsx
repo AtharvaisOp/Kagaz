@@ -10,10 +10,13 @@ import { acquirePdfPage } from '../pdf-workspace/runtime/pdfPageLifecycle';
 import type { AnnotationStyleDefaults } from '../pdf-annotations/model/editorTypes';
 import type { PdfAnnotation } from '../pdf-annotations/model/types';
 import { selectedTextRects, selectionRectToPdfBox } from './textSelection';
+import { useLocalOcrPageText } from '../pdf-local-ocr/localOcrContext';
+import { toTextContent } from '../pdf-local-ocr/model/ocrText';
 
 interface PdfTextLayerProps {
   readonly document: PDFDocumentProxy;
   readonly pageIndex: number;
+  readonly sourceDocumentId: string;
   readonly pageId: string;
   readonly viewport: PageViewport;
   readonly enabled: boolean;
@@ -26,6 +29,7 @@ interface PdfTextLayerProps {
 export function PdfTextLayer({
   document: pdf,
   pageIndex,
+  sourceDocumentId,
   pageId,
   viewport,
   enabled,
@@ -40,6 +44,8 @@ export function PdfTextLayer({
   );
   const [hasSelection, setHasSelection] = useState(false);
   const [notice, setNotice] = useState('');
+  // Scanned pages get browser-local OCR words in place of an empty stream.
+  const ocrText = useLocalOcrPageText(sourceDocumentId, pageIndex);
   useEffect(() => {
     const container = layerRef.current;
     if (!container) return;
@@ -55,9 +61,11 @@ export function PdfTextLayer({
       layer = new TextLayer({
         container,
         viewport,
-        textContentSource: page.streamTextContent({
-          includeMarkedContent: true,
-        }),
+        textContentSource: ocrText
+          ? toTextContent(ocrText)
+          : page.streamTextContent({
+              includeMarkedContent: true,
+            }),
       });
       await layer.render();
       if (active) setStatus('ready');
@@ -75,7 +83,7 @@ export function PdfTextLayer({
       );
       container.replaceChildren();
     };
-  }, [pdf, pageIndex, viewport]);
+  }, [ocrText, pdf, pageIndex, viewport]);
 
   const applyHighlight = useCallback(() => {
     const container = layerRef.current;

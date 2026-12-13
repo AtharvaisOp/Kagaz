@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 
 import type { WorkspacePage } from '../../pdf-workspace/model/types';
@@ -21,6 +22,7 @@ import {
   type RetrievalResult,
 } from './index';
 import { createPdfPageTextExtractor } from './pdfTextExtraction';
+import { useLocalOcr } from '../../pdf-local-ocr/localOcrContext';
 import { collectCommittedFormPassages } from './formPassages';
 
 export type LocalSearchStatus = 'idle' | 'indexing' | 'searching' | 'cancelled';
@@ -130,15 +132,17 @@ function summaryMessage(summary: RetrievalIndexSummary): string | null {
   }
   if (summary.emptySourcePages > 0 && summary.searchableSourcePages === 0) {
     notices.push(
-      'No selectable text was found. This may be a scanned or image-only PDF; OCR is not run.',
+      'No selectable text was found yet. Scanned pages become searchable once in-browser OCR finishes reading them.',
     );
   } else if (summary.emptySourcePages > 0) {
     notices.push(
-      `${summary.emptySourcePages} page ${summary.emptySourcePages === 1 ? 'had' : 'pages had'} no selectable text; scanned content is not searched and OCR is not run.`,
+      `${summary.emptySourcePages} page ${summary.emptySourcePages === 1 ? 'had' : 'pages had'} no selectable text yet; scanned pages become searchable once in-browser OCR finishes reading them.`,
     );
   }
   return notices.length > 0 ? notices.join(' ') : null;
 }
+
+const noLocalOcrSubscription = () => () => {};
 
 export function useLocalPdfSearch({
   pages,
@@ -147,9 +151,18 @@ export function useLocalPdfSearch({
   forms,
 }: UseLocalPdfSearchOptions) {
   const [index] = useState(() => new LocalPdfRetrievalIndex());
+  const localOcr = useLocalOcr();
+  const localOcrStore = localOcr?.store ?? null;
+  const localOcrRevision = useSyncExternalStore(
+    localOcrStore?.subscribe ?? noLocalOcrSubscription,
+    () => localOcrStore?.getRevision() ?? 0,
+  );
+  useEffect(() => {
+    if (localOcrRevision > 0) index.forgetEmptySourcePages();
+  }, [index, localOcrRevision]);
   const pageTextExtractor = useMemo(
-    () => createPdfPageTextExtractor(registry),
-    [registry],
+    () => createPdfPageTextExtractor(registry, localOcrStore),
+    [localOcrStore, registry],
   );
   const pageMap = useMemo(
     () =>

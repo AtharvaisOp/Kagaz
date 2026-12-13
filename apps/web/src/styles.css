@@ -3480,3 +3480,46 @@ input:focus-visible + * {
   border-color: #27272a;
   background: transparent;
 }
+
+.local-ocr-chip {
+  gap: 8px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: #a1a1aa;
+}
+
+.local-ocr-chip[aria-pressed='true'] {
+  color: #e4e4e7;
+}
+
+.local-ocr-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #52525b;
+  flex-shrink: 0;
+}
+
+.local-ocr-chip[aria-pressed='true'] .local-ocr-dot {
+  background: #06b6d4;
+}
+
+.local-ocr-chip[data-busy] .local-ocr-dot {
+  animation: local-ocr-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes local-ocr-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .local-ocr-chip[data-busy] .local-ocr-dot {
+    animation: none;
+  }
+}
+
+.local-ocr-chip {
+  white-space: nowrap;
+}

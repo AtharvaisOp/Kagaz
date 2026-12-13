@@ -495,6 +495,23 @@ export class LocalPdfRetrievalIndex {
     this.generation += 1;
   }
 
+  /**
+   * Re-extracts pages that indexed without text, e.g. once in-browser OCR
+   * has recognized a scanned page. Pages that already had text are kept.
+   */
+  forgetEmptySourcePages(): void {
+    let changed = false;
+    for (const [key, page] of this.sourcePages)
+      if (!page.failed && page.text.length === 0) {
+        this.sourcePages.delete(key);
+        changed = true;
+      }
+    if (changed) {
+      this.rebuildChunks();
+      this.generation += 1;
+    }
+  }
+
   syncWorkspace(
     pages: readonly WorkspacePage[],
     blockedSourcePages: ReadonlySet<string>,

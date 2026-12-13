@@ -12,6 +12,8 @@ import { useEditorHistory } from './features/editor-history/useEditorHistory';
 import { usePdfRedactions } from './features/pdf-redactions/hooks/usePdfRedactions';
 import { usePdfWatermarks } from './features/pdf-watermarks/hooks/usePdfWatermarks';
 import { ConvertDialog } from './features/office-conversion/ConvertDialog';
+import { LocalOcrContext } from './features/pdf-local-ocr/localOcrContext';
+import { useAutoLocalOcr } from './features/pdf-local-ocr/useAutoLocalOcr';
 
 import type { FileLoadIssue } from './features/pdf-workspace/loading/types';
 
@@ -41,6 +43,7 @@ export function App() {
     rotatePage,
     rotatePages,
   } = usePdfWorkspace();
+  const localOcr = useAutoLocalOcr(workspace.pages, registry);
   const editorHistory = useEditorHistory();
   const annotationController = usePdfAnnotations(
     workspace.pages,
@@ -78,6 +81,7 @@ export function App() {
     redactionController.state.present,
     watermarkController.state.present,
     watermarkController.assetRegistry,
+    localOcr.store,
   );
 
   const handleInitialSelection = (
@@ -121,66 +125,68 @@ export function App() {
   };
 
   return (
-    <main className="app-shell">
-      <AppHeader
-        onOpenConvert={() => setConvertOpen(true)}
-        convertTrigger={convertTrigger}
-      />
-      {convertOpen ? <ConvertDialog onClose={closeConvert} /> : null}
-      {workspace.sessionStatus === 'empty' && loading.status === 'idle' ? (
-        <section className="upload-layout">
-          <div className="ambient-grid" aria-hidden="true" />
-          <div className="intro-copy">
-            <p className="eyebrow">A clearer way through PDFs</p>
-            <h1>Your documents. Your browser. Nothing in between.</h1>
-            <p>
-              Kagaz opens PDFs locally, keeping the first step of your workflow
-              private and immediate.
-            </p>
-          </div>
-          <FilePicker onSelect={handleInitialSelection} issues={issues} />
-        </section>
-      ) : null}
-      {workspace.sessionStatus === 'empty' && loading.status === 'loading' ? (
-        <LoadingState progress={loading} onStartOver={handleStartOver} />
-      ) : null}
-      {workspace.sessionStatus === 'active' ? (
-        <PdfViewer
-          pages={workspace.pages}
-          sources={workspace.sources}
-          sourceOrder={workspace.sourceOrder}
-          registry={registry}
-          issues={issues}
-          loading={loading}
-          zoom={zoom}
-          minZoom={MIN_ZOOM}
-          maxZoom={MAX_ZOOM}
-          onAddFiles={handleAddSelection}
-          onStartOver={handleStartOver}
-          selectedPageId={workspace.selectedPageId}
-          onSelectPage={selectPage}
-          onMovePage={movePage}
-          onDeletePage={handleDeletePage}
-          onRotatePage={rotatePage}
-          onRotatePages={rotatePages}
-          onZoomIn={() =>
-            setZoom((current) => Math.min(MAX_ZOOM, current + ZOOM_STEP))
-          }
-          onZoomOut={() =>
-            setZoom((current) => Math.max(MIN_ZOOM, current - ZOOM_STEP))
-          }
-          exportState={pdfExport.state}
-          onDownloadPdf={pdfExport.downloadWorkspace}
-          onExtractPages={pdfExport.extractPages}
-          exportBlocked={annotationController.textEditSession !== null}
-          exportBlockReason={getExportBlockReason(workspace.pages)}
-          annotationController={annotationController}
-          formController={formController}
-          redactionController={redactionController}
-          watermarkController={watermarkController}
-          prepareWorkspace={pdfExport.prepareWorkspace}
+    <LocalOcrContext.Provider value={localOcr}>
+      <main className="app-shell">
+        <AppHeader
+          onOpenConvert={() => setConvertOpen(true)}
+          convertTrigger={convertTrigger}
         />
-      ) : null}
-    </main>
+        {convertOpen ? <ConvertDialog onClose={closeConvert} /> : null}
+        {workspace.sessionStatus === 'empty' && loading.status === 'idle' ? (
+          <section className="upload-layout">
+            <div className="ambient-grid" aria-hidden="true" />
+            <div className="intro-copy">
+              <p className="eyebrow">A clearer way through PDFs</p>
+              <h1>Your documents. Your browser. Nothing in between.</h1>
+              <p>
+                Kagaz opens PDFs locally, keeping the first step of your
+                workflow private and immediate.
+              </p>
+            </div>
+            <FilePicker onSelect={handleInitialSelection} issues={issues} />
+          </section>
+        ) : null}
+        {workspace.sessionStatus === 'empty' && loading.status === 'loading' ? (
+          <LoadingState progress={loading} onStartOver={handleStartOver} />
+        ) : null}
+        {workspace.sessionStatus === 'active' ? (
+          <PdfViewer
+            pages={workspace.pages}
+            sources={workspace.sources}
+            sourceOrder={workspace.sourceOrder}
+            registry={registry}
+            issues={issues}
+            loading={loading}
+            zoom={zoom}
+            minZoom={MIN_ZOOM}
+            maxZoom={MAX_ZOOM}
+            onAddFiles={handleAddSelection}
+            onStartOver={handleStartOver}
+            selectedPageId={workspace.selectedPageId}
+            onSelectPage={selectPage}
+            onMovePage={movePage}
+            onDeletePage={handleDeletePage}
+            onRotatePage={rotatePage}
+            onRotatePages={rotatePages}
+            onZoomIn={() =>
+              setZoom((current) => Math.min(MAX_ZOOM, current + ZOOM_STEP))
+            }
+            onZoomOut={() =>
+              setZoom((current) => Math.max(MIN_ZOOM, current - ZOOM_STEP))
+            }
+            exportState={pdfExport.state}
+            onDownloadPdf={pdfExport.downloadWorkspace}
+            onExtractPages={pdfExport.extractPages}
+            exportBlocked={annotationController.textEditSession !== null}
+            exportBlockReason={getExportBlockReason(workspace.pages)}
+            annotationController={annotationController}
+            formController={formController}
+            redactionController={redactionController}
+            watermarkController={watermarkController}
+            prepareWorkspace={pdfExport.prepareWorkspace}
+          />
+        ) : null}
+      </main>
+    </LocalOcrContext.Provider>
   );
 }

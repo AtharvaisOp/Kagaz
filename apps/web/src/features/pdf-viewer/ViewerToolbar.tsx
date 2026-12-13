@@ -12,6 +12,7 @@ import type { FileLoadIssue } from '../pdf-workspace/loading/types';
 import type { WorkspaceLoadingState } from '../pdf-workspace/hooks/usePdfWorkspace';
 import type { PdfExportState } from '../pdf-workspace/hooks/usePdfExport';
 import type { RefObject } from 'react';
+import { LocalOcrStatusChip } from '../pdf-local-ocr/LocalOcrStatusChip';
 
 interface ViewerToolbarProps {
   readonly sourceLabel: string;
@@ -174,6 +175,7 @@ export function ViewerToolbar({
         >
           Compress PDF
         </button>
+        <LocalOcrStatusChip />
         <button
           ref={ocrTriggerRef}
           className="toolbar-button ocr-button"

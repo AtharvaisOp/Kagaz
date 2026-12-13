@@ -8,5 +8,6 @@ allowBuilds:
   protobufjs: false
   # Optional Firebase CLI hosting accelerator; unused by Auth/Firestore emulators.
   re2: false
+  tesseract.js: set this to true or false
 
 injectWorkspacePackages: true

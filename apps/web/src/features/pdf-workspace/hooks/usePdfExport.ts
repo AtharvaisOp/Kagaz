@@ -1,3 +1,5 @@
+import type { LocalOcrStore } from '../../pdf-local-ocr/model/localOcrStore';
+import type { OcrPageText } from '../../pdf-local-ocr/model/ocrText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
@@ -220,6 +222,7 @@ export function usePdfExport(
   redactions: readonly RedactionRegion[] = [],
   watermark: WatermarkConfig | null = null,
   watermarkAssets: Pick<AnnotationAssetRegistry, 'get'> = annotationAssets,
+  localOcr: Pick<LocalOcrStore, 'getText'> | null = null,
 ): PdfExportController {
   const [state, setState] = useState<PdfExportState>(IDLE_EXPORT_STATE);
   const generationRef = useRef(0);
@@ -255,6 +258,16 @@ export function usePdfExport(
         pageSnapshot,
         annotationState,
       );
+      // Redacted pages are rasterized; recognized text must never return there.
+      const localOcrTextByPage = new Map<string, OcrPageText>();
+      for (const page of pageSnapshot) {
+        if ((redactionsByPage.get(page.id)?.length ?? 0) > 0) continue;
+        const text = localOcr?.getText(
+          page.sourceDocumentId,
+          page.sourcePageIndex,
+        );
+        if (text) localOcrTextByPage.set(page.id, text);
+      }
       const fontIds = requiredDocumentFonts({
         annotationsByPage: annotations.annotationsByPage,
         forms,
@@ -291,6 +304,7 @@ export function usePdfExport(
               redactionsByPage,
               watermark: watermarkSnapshot,
               fontAssets: fonts,
+              localOcrTextByPage,
             },
             { signal, onProgress },
           ),
@@ -306,6 +320,7 @@ export function usePdfExport(
       redactions,
       watermark,
       watermarkAssets,
+      localOcr,
     ],
   );
 
