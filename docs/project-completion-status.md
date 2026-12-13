@@ -1,5 +1,7 @@
 # Kagaz project completion status
 
+> **Stale since 2026-10-17.** For current phase status, see the [README roadmap](../README.md#roadmap).
+
 Updated: 2026-10-17
 
 ## Release checkpoint

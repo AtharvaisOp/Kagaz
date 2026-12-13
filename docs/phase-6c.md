@@ -848,3 +848,21 @@ Read `design.md`; the new messages use the existing error presentation without
 changing layout or motion. The required gptTaste skill was unavailable in this
 environment. The prior OCR desktop/mobile feedback verification remains
 applicable to the unchanged dialog structure.
+
+## Free Plan production activation — 2026-12-13
+
+- The owner enabled production AI generation on Render in Groq Free Plan mode:
+  `ASSISTANT_ENABLED=true`, `ASSISTANT_PROVIDER_MODE=groq-free`,
+  `ASSISTANT_FREE_PLAN_CONFIRMED=true`, `ASSISTANT_DAILY_BUDGET_USD=0` and
+  `ASSISTANT_BUDGET_CONFIRMED=false`.
+- Render deploy `dep-dcfc2ud6e07s73c935c0` is live on
+  `f972f6d7a9ff1ce756d360fe063868e328e9d94a` ("Fix OCR compatibility and
+  preserve settled AI responses (#21)").
+- **A real signed-in answer has not yet been verified end to end.** No
+  successful production answer, citation display or provider token usage has
+  been recorded since activation. The earlier single synthetic request
+  (2026-10-20) still stands as the last recorded outcome:
+  `provider-unavailable`.
+- Next: one owner-run, signed-in request with a synthetic passage, recording the
+  UI result, the allowance change and Render request logs. Disable generation
+  again if it fails.

@@ -78,9 +78,10 @@ Implementation and validation details are recorded in
 ## Phase 6C Google sign-in and AI Chat
 
 **AI Assistant → AI Chat** adds Google-only Firebase authentication and grounded
-Groq answers without requiring an account for editing or local search. Remote
-generation is disabled until the owner configures and verifies the live security
-gates. Missing configuration is shown as unavailable, with no usable generation
+Groq answers without requiring an account for editing or local search. On
+2026-12-13 the owner enabled production generation on Render in Groq Free Plan
+mode; a real signed-in answer has not yet been verified end to end. Missing or
+disabled configuration is shown as unavailable, with no usable generation
 control. A server-returned usage count shows the five-attempt UTC daily allowance.
 
 Each generation requires selecting and reviewing the exact question and up to
@@ -281,8 +282,10 @@ PDF source files stay in the browser for editing and ordinary export. Compressio
 temporarily send one generated, flattened PDF containing the current page order,
 rotations, annotations, images, filled forms, visual signatures, finalized
 redactions and committed watermarks. It never sends
-individual source files. Existing form/signature export blockers apply before any
-upload. Each server tool creates a derivative download and leaves the workspace intact.
+individual source files. Before an OCR upload the browser also removes page
+annotations (`/Annots`) and page actions (`/AA`) that remain in that derivative,
+such as links and notes, and restores them locally on the verified result.
+Existing form/signature export blockers apply before any upload. Each server tool creates a derivative download and leaves the workspace intact.
 
 Office conversion sends only the separately selected Office document after explicit
 submission. The API streams uploads to a private temporary directory, checks PDF
@@ -439,27 +442,68 @@ boundaries, repeatable container/browser checks, security review and limitations
 
 ## English searchable PDF OCR
 
-Choose **OCR PDF**, read the privacy notice and press **Start OCR**. Kagaz prepares
-the current flattened workspace using the same guarded browser export as Download
-and compression, uploads exactly that derivative, and offers **Download searchable
-PDF**. Current page order, deletions, rotations, annotations, forms and visual
-signatures are included. The active workspace is unchanged. Cancel aborts the
+Choose **OCR PDF**, pick a mode and optional page cleanup, read the privacy notice
+and press **Start OCR**. Kagaz prepares the current flattened workspace using the
+same guarded browser export as Download and compression, removes page annotations
+and page actions from a copy, uploads that copy, and offers **Download searchable
+PDF** after restoring the annotations locally. Current page order, deletions,
+rotations, annotations, forms and visual signatures are included. The active workspace is unchanged. Cancel aborts the
 request; Retry takes a fresh snapshot only after another explicit submit.
 Progress uses preparation and upload/processing stages without estimated percentages.
 
-`POST /tools/ocr` accepts one multipart `file` and `language=eng`. Success returns
-`application/pdf` and exposed `X-Kagaz-Original-Bytes`, `X-Kagaz-Output-Bytes`,
-`X-Kagaz-Pages`, `X-Kagaz-Ocr-Language`, `X-Kagaz-Pages-Ocred` and
-`X-Kagaz-Pages-Skipped`. Shared errors add `unsupported-language`, `no-ocr-needed`
-and `ocr-failed`. Counts describe validated searchable additions and skipped
-existing-text/blank pages, rather than estimates from native logs.
+The dialog offers three modes:
 
-OCRmyPDF uses `--skip-text`, standard PDF output, English hOCR text layers, no image
-optimization and no image preprocessing. Original image bytes, page geometry and
-original drawing streams must survive; existing digital text must remain extractable,
-and pages requiring OCR must yield meaningful text. Blank vector pages are preserved.
-A wholly digital/blank PDF returns `no-ocr-needed`; image pages with no recognized
-text fail validation rather than claiming searchability. Output may grow in size.
+| Mode                         | `mode`  | OCRmyPDF flag | Pages recognized                                            |
+| ---------------------------- | ------- | ------------- | ----------------------------------------------------------- |
+| Scanned pages only (default) | `skip`  | `--skip-text` | Pages with no text and some image or vector content         |
+| Redo OCR                     | `redo`  | `--redo-ocr`  | Those pages plus pages with images, including mixed pages   |
+| Force OCR                    | `force` | `--force-ocr` | Every page with text, images or vector content (rasterized) |
+
+Two optional cleanup switches apply to recognized pages. **Straighten tilted
+scans** sends `deskew=true` (`--deskew`) and replaces the page image with the
+straightened version. **Fix page orientation** sends `rotate=true`
+(`--rotate-pages --rotate-pages-threshold 6`) and may change a page's `/Rotate`
+by a multiple of 90°. Redo cannot be combined with deskew; the dialog disables
+the checkbox and the API returns `invalid-request` for `mode=redo` with
+`deskew=true`.
+
+`POST /tools/ocr` accepts one multipart `file`, `language=eng` and optional
+`mode` (`skip` | `redo` | `force`, default `skip`), `deskew` and `rotate`
+(`true` | `false`, default `false`). Each optional field may appear once, with
+exactly one of those values; anything else returns `invalid-request`. The
+browser omits them for the default selection. Success returns `application/pdf`
+and exposed `X-Kagaz-Original-Bytes`, `X-Kagaz-Output-Bytes`, `X-Kagaz-Pages`,
+`X-Kagaz-Ocr-Language`, `X-Kagaz-Ocr-Mode`, `X-Kagaz-Ocr-Deskew`,
+`X-Kagaz-Ocr-Rotate`, `X-Kagaz-Pages-Ocred` and `X-Kagaz-Pages-Skipped`. The
+browser rejects a response whose mode or switch headers differ from its request;
+missing option headers are read as the default skip mode, as served by older
+API versions. Shared errors add `unsupported-language`, `no-ocr-needed` and
+`ocr-failed`. Counts are the pages the selected mode recognizes, taken from the
+bounded pikepdf inventory rather than estimated from native logs.
+
+OCRmyPDF produces standard PDF output with English hOCR text layers and no image
+optimization. After the engine runs, `apps/api/native/inspect_ocr.py` verifies
+every page against its mode. Page boxes and links must always match. Pages the
+mode leaves untouched keep the strict contract: original image bytes and drawing
+streams must survive and existing digital text must remain extractable. Pages
+rasterized by force OCR, or by deskew on a recognized page, skip the image and
+content-stream checks. Redo pages that already had text skip only the
+content-stream check. `/Rotate` may change only on recognized pages with
+orientation correction on. Recognized pages that needed OCR or had text must
+yield meaningful text, so image pages with no recognized text fail validation
+rather than claiming searchability. Blank vector pages are preserved. A PDF with
+no page for the selected mode to recognize returns `no-ocr-needed`. Output may
+grow in size.
+
+Annotation preservation is browser-local
+(`apps/web/src/features/pdf-ocr/annotationTransfer.ts`). The server's input
+policy in `pdf_safety.py` is unchanged and still rejects source annotations it
+cannot verify. The browser removes page `/Annots` and `/AA` before upload, then
+deep-copies them from the original onto the verified result, remapping page
+references and dropping references to pages outside the page tree. URI links,
+notes with popups and internal links now survive OCR, and annotation data never
+reaches the server. If the result's page count differs, or the copy exceeds
+50,000 objects, the browser reports an error instead of a partial result.
 
 OCR has separate limits: **10 MiB, 20 pages, 14 inches per side, 400 DPI, 16 MP
 per image/raster**, 40 MiB output, a 240-second native deadline and a 300-second
@@ -574,9 +618,11 @@ evidence, resource measurements and remaining isolation limits.
 - OCR supports English only and recognition is imperfect; review searchable text.
 - Office conversion supports DOCX, PPTX and XLSX. Layout and fonts can differ from
   Microsoft Office; spreadsheets follow their saved print settings.
-- Pages with any existing text are skipped, including pages mixing digital text
-  and scans. No automatic language detection, forced OCR, rotation correction or
-  deskew is provided.
+- OCR has no automatic language detection. Force OCR rasterizes every page, so
+  digital text becomes OCR text and may lose sharpness; deskew likewise replaces
+  recognized page images. Redo OCR cannot be combined with deskew.
+- Restoring annotations after OCR re-saves the result with pdf-lib in the
+  browser, which can change object layout and file size.
 - Compression is lossy for images and may change document-level metadata and
   other non-visible features. It targets a flattened visual derivative rather
   than archival equivalence. Savings depend on PDF content.
@@ -608,7 +654,8 @@ evidence, resource measurements and remaining isolation limits.
 - Phase 5F — [final production-readiness audit](docs/phase-5f.md) (engineering and CI gates passed; anonymous live PDF verification blocked by deployment protection)
 - Phase 6A — [local command assistant](docs/phase-6a.md) (approval-gated browser-local editor actions)
 - Phase 6B — [local PDF retrieval](docs/phase-6b.md) (complete)
-- Phase 6C — [Google authentication and Groq chat](docs/phase-6c.md) (engineering and exact-head Linux CI complete; live generation disabled pending owner setup)
+- Phase 6C — [Google authentication and Groq chat](docs/phase-6c.md) (engineering and exact-head Linux CI complete; Free Plan generation enabled in production on 2026-12-13; live signed-in answer verification pending)
+- Phase 7A — [OCR modes and annotation-preserving OCR](docs/phase-7a.md) (partial: implemented and unit-tested; real-engine Linux verification, merge and deploy pending)
 
 The browser-local architecture remains the default for operations that can be
 performed safely on the device.

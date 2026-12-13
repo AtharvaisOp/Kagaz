@@ -119,8 +119,11 @@ cannot be retroactively assigned a root cause.
       requires its stage metadata or a separately supplied reproduction.
 - [x] Accept simple inert local links only with destination/appearance-attribute
       retention verification; reject changed or dropped output links.
-- [ ] Enable complex source annotations, named/tagged destinations or external
-      links; these remain outside this compatibility change.
+- [x] Preserve complex source annotations and external links through OCR. Handled
+      since Phase 7A by local detach/reattach in the browser
+      (`apps/web/src/features/pdf-ocr/annotationTransfer.ts`); the server's
+      `pdf_safety.py` policy is unchanged. See [Phase 7A](phase-7a.md). Named or
+      structure-tree (tagged) destinations were not separately verified.
 
 Next agents must not fix this by bypassing `validate_pdf_structure`, deleting
 links silently, increasing resource limits, or forcing OCR over digital pages.
