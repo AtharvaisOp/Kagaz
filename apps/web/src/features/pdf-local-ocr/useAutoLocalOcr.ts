@@ -31,6 +31,8 @@ const PREFERENCE_KEY = 'kagaz.autoLocalOcr';
 const START_DELAY_MS = 700;
 /** The Tesseract worker holds ~100 MB; release it once the queue is empty. */
 const ENGINE_IDLE_MS = 45_000;
+/** Cap progress re-renders while text pages are being skipped quickly. */
+const PROGRESS_INTERVAL_MS = 250;
 
 function readPreference(): boolean {
   try {
@@ -135,7 +137,8 @@ export function useAutoLocalOcr(
       controller.signal.throwIfAborted();
       let done = 0,
         recognized = 0,
-        failures = 0;
+        failures = 0,
+        lastProgressAt = 0;
       for (const page of pending) {
         controller.signal.throwIfAborted();
         const document = registry.getDocument(page.sourceDocumentId);
@@ -148,10 +151,14 @@ export function useAutoLocalOcr(
             controller.signal,
           );
           store.set(page.sourceDocumentId, page.sourcePageIndex, result);
-          if (result.status === 'recognized') recognized += 1;
+          if (result.status === 'recognized') {
+            recognized += 1;
+            lastProgressAt = 0;
+          }
         } catch (error) {
           if (controller.signal.aborted) throw error;
           failures += 1;
+          lastProgressAt = 0;
           store.set(page.sourceDocumentId, page.sourcePageIndex, {
             status: 'failed',
           });
@@ -163,7 +170,13 @@ export function useAutoLocalOcr(
           }
         }
         done += 1;
-        setStatus({ phase: 'running', done, total: pending.length });
+        // Text pages are checked in milliseconds; reporting each one would
+        // re-render the whole workspace hundreds of times on a long PDF.
+        const now = performance.now();
+        if (now - lastProgressAt >= PROGRESS_INTERVAL_MS) {
+          lastProgressAt = now;
+          setStatus({ phase: 'running', done, total: pending.length });
+        }
       }
       setStatus({ phase: 'done', recognized });
       idleTimer.current = window.setTimeout(releaseEngine, ENGINE_IDLE_MS);
