@@ -31,6 +31,9 @@ export const OCR_HEADERS = [
   'X-Kagaz-Output-Bytes',
   'X-Kagaz-Pages',
   'X-Kagaz-Ocr-Language',
+  'X-Kagaz-Ocr-Mode',
+  'X-Kagaz-Ocr-Deskew',
+  'X-Kagaz-Ocr-Rotate',
   'X-Kagaz-Pages-Ocred',
   'X-Kagaz-Pages-Skipped',
 ];
@@ -161,6 +164,7 @@ export class ToolService {
           workspace.output,
           controller.signal,
           this.options,
+          selection,
         );
         result = ocr;
         response.set({
@@ -170,6 +174,9 @@ export class ToolService {
           'X-Kagaz-Output-Bytes': String(ocr.metadata.outputBytes),
           'X-Kagaz-Pages': String(ocr.metadata.pages),
           'X-Kagaz-Ocr-Language': ocr.metadata.language,
+          'X-Kagaz-Ocr-Mode': ocr.metadata.mode,
+          'X-Kagaz-Ocr-Deskew': String(ocr.metadata.deskew),
+          'X-Kagaz-Ocr-Rotate': String(ocr.metadata.rotate),
           'X-Kagaz-Pages-Ocred': String(ocr.metadata.pagesOcred),
           'X-Kagaz-Pages-Skipped': String(ocr.metadata.pagesSkipped),
         });

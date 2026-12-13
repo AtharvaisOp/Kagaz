@@ -3470,3 +3470,13 @@ input:focus-visible + * {
     transition-duration: 0.01ms !important;
   }
 }
+
+.compression-preset[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.compression-preset[aria-disabled='true']:hover {
+  border-color: #27272a;
+  background: transparent;
+}

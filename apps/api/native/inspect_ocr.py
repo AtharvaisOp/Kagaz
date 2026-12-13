@@ -178,6 +178,41 @@ def images(resources, depth=0, seen=None):
     return found
 
 
+MODES = ('skip', 'redo', 'force')
+
+
+def parse_arguments(argv):
+    """Fixed flags only: [--mode skip|redo|force] [--deskew] [--rotate] input [output]."""
+    options = {'mode': 'skip', 'deskew': False, 'rotate': False}
+    paths = []
+    index = 0
+    while index < len(argv):
+        value = argv[index]
+        if value == '--mode' and index + 1 < len(argv) and argv[index + 1] in MODES:
+            options['mode'] = argv[index + 1]
+            index += 2
+            continue
+        if value in ('--deskew', '--rotate'):
+            options[value[2:]] = True
+        elif value.startswith('--'):
+            raise SystemExit(64)
+        else:
+            paths.append(value)
+        index += 1
+    if not 1 <= len(paths) <= 2 or (options['mode'] == 'redo' and options['deskew']):
+        raise SystemExit(64)
+    return options, paths
+
+
+def processed(facts, mode):
+    """Pages the engine is asked to recognize for the selected mode."""
+    if mode == 'force':
+        return facts['existing'] or facts['needs'] or facts['has_images']
+    if mode == 'redo':
+        return facts['needs'] or facts['has_images']
+    return facts['needs']
+
+
 def inventory(path):
     with pikepdf.open(path, attempt_recovery=False) as pdf:
         try:
@@ -202,6 +237,7 @@ def inventory(path):
         if not math.isfinite(dpi) or dpi > 400 or page.width_pixels * page.height_pixels > 16_000_000:
             raise OcrRejection('raster-budget')
         facts['existing'] = page.has_text
+        facts['has_images'] = bool(page.images)
         facts['needs'] = not page.has_text and bool(page.images or page.has_vector)
     texts = []
     def text_from(obj):
@@ -222,9 +258,45 @@ def inventory(path):
     return result
 
 
+def retained(before, after, options):
+    """Mode-aware verification. Untouched pages keep the strict retention contract."""
+    mode = options['mode']
+    touched = processed(before, mode)
+    box, crop, unit, rotation = before['geometry']
+    after_box, after_crop, after_unit, after_rotation = after['geometry']
+    if (box, crop, unit) != (after_box, after_crop, after_unit) or before['links'] != after['links']:
+        return False
+    if rotation != after_rotation and not (touched and options['rotate'] and after_rotation % 90 == 0):
+        return False
+    # Force OCR and deskew deliberately replace a recognized page with a cleaned
+    # raster; redo OCR replaces only the earlier invisible text layer.
+    rasterized = touched and (mode == 'force' or options['deskew'])
+    if not rasterized and before['images'] != after['images']:
+        return False
+    if not rasterized and not (touched and mode == 'redo' and before['existing']):
+        # OCRmyPDF coalesces streams and adds graphics-state wrappers.
+        # Require every original stream to remain, in order, without requiring
+        # its original separators to survive coalescing.
+        combined = b'\n'.join(after['contents'])
+        offset = 0
+        for stream in before['contents']:
+            if not stream:
+                continue
+            position = combined.find(stream, offset)
+            if position < 0:
+                return False
+            offset = position + len(stream)
+    if not touched and before['existing'] and before['text'] != after['text']:
+        return False
+    if touched and (before['needs'] or before['text'][1]) and not after['text'][1]:
+        return False
+    return True
+
+
 def main():
+    options, paths = parse_arguments(sys.argv[1:])
     try:
-        source = inventory(sys.argv[1])
+        source = inventory(paths[0])
     except OcrRejection as error:
         print(json.dumps({'rejection': error.category}))
         return 2
@@ -234,34 +306,16 @@ def main():
     except Exception:
         print(json.dumps({'rejection': 'unreadable-pdf'}))
         return 2  # Fail closed without printing paths, content or native exceptions.
-    if len(sys.argv) == 3:
+    if len(paths) == 2:
         try:
-            output = inventory(sys.argv[2])
+            output = inventory(paths[1])
             if len(source) != len(output):
                 return 1
-            for before, after in zip(source, output):
-                if (before['geometry'] != after['geometry'] or before['images'] != after['images']
-                        or before['links'] != after['links']):
-                    return 1
-                # OCRmyPDF coalesces streams and adds graphics-state wrappers.
-                # Require every original stream to remain, in order, without requiring
-                # its original separators to survive coalescing.
-                combined = b'\n'.join(after['contents'])
-                offset = 0
-                for stream in before['contents']:
-                    if not stream:
-                        continue
-                    position = combined.find(stream, offset)
-                    if position < 0:
-                        return 1
-                    offset = position + len(stream)
-                if before['existing'] and before['text'] != after['text']:
-                    return 1
-                if before['needs'] and not after['text'][1]:
-                    return 1
+            if not all(retained(before, after, options) for before, after in zip(source, output)):
+                return 1
         except Exception:
             return 1
-    count = sum(page['needs'] for page in source)
+    count = sum(bool(processed(page, options['mode'])) for page in source)
     print(json.dumps({'pages': len(source), 'pagesOcred': count, 'pagesSkipped': len(source) - count}))
     return 0
 

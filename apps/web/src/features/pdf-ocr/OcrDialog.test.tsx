@@ -17,7 +17,11 @@ describe('OCR consent and export guard semantics', () => {
     expect(markup).toContain('not permanently stored');
     expect(markup).toContain('browser-local');
     expect(markup).toContain('English OCR');
-    expect(markup).toContain('Searchable PDF');
+    expect(markup).toContain('Redo OCR');
+    expect(markup).toContain('Force OCR');
+    expect(markup).toContain('Straighten tilted scans');
+    expect(markup).toContain('Fix page orientation');
+    expect(markup).toContain('restored on the result');
     expect(markup).toContain('existing text are skipped');
     expect(markup).toContain('scanned regions');
     expect(markup).toContain('OCR does not edit the visible original text.');

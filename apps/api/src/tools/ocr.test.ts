@@ -105,6 +105,61 @@ describe('OCR shared HTTP lifecycle and policy', () => {
     expect(engine?.limits?.addressSpace).toBe(768 * 1024 * 1024);
     expect(JSON.stringify(runner.mock.calls)).not.toContain('native-secret');
   });
+  it.each([
+    [{ mode: 'redo' }, ['--redo-ocr'], ['--skip-text', '--deskew']],
+    [
+      { mode: 'force', deskew: 'true', rotate: 'true' },
+      ['--force-ocr', '--deskew', '--rotate-pages'],
+      ['--skip-text'],
+    ],
+    [{ deskew: 'true' }, ['--skip-text', '--deskew'], ['--rotate-pages']],
+  ] as const)(
+    'maps fixed OCR options %j to engine flags',
+    async (fields, present, absent) => {
+      const runner = vi.fn(good);
+      const url = await start(runner);
+      const body = form();
+      for (const [name, value] of Object.entries(fields))
+        body.append(name, value);
+      const response = await fetch(url, { method: 'POST', body });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('X-Kagaz-Ocr-Mode')).toBe(
+        'mode' in fields ? fields.mode : 'skip',
+      );
+      const engine = runner.mock.calls.find(
+        ([request]) => request.executable === 'ocrmypdf',
+      )?.[0];
+      for (const flag of present) expect(engine?.args).toContain(flag);
+      for (const flag of absent) expect(engine?.args).not.toContain(flag);
+      const inspector = runner.mock.calls.find(
+        ([request]) => request.executable === 'python3',
+      )?.[0];
+      expect(inspector?.args).toContain(
+        'mode' in fields ? fields.mode : 'skip',
+      );
+    },
+  );
+  it.each([
+    { mode: 'fast' },
+    { mode: '--force-ocr' },
+    { deskew: 'yes' },
+    { mode: 'redo', deskew: 'true' },
+  ])(
+    'rejects invalid OCR options %j before native execution',
+    async (fields) => {
+      const runner = vi.fn(good);
+      const url = await start(runner);
+      const body = form();
+      for (const [name, value] of Object.entries(fields))
+        body.append(name, value);
+      await code(
+        await fetch(url, { method: 'POST', body }),
+        400,
+        'invalid-request',
+      );
+      expect(runner).not.toHaveBeenCalled();
+    },
+  );
   it.each(['fra', 'eng+fra', '--force-ocr', 'eng; touch hacked'])(
     'rejects language %s before native execution',
     async (language) => {
@@ -270,7 +325,7 @@ describe('OCR shared HTTP lifecycle and policy', () => {
       if (
         kind === 'no-searchable-text' &&
         request.executable === 'python3' &&
-        request.args.length === 3
+        request.args.at(-1)?.endsWith('output.pdf')
       )
         return { exitCode: 1, stdout: '', stderr: '' };
       if (kind === 'bad-inventory' && request.executable === 'python3')

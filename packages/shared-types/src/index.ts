@@ -55,11 +55,29 @@ export interface CompressionMetadata {
   readonly outcome: 'compressed' | 'unchanged';
 }
 
+/**
+ * skip: recognize pages without text. redo: replace earlier OCR layers and
+ * recognize scanned regions on mixed pages. force: rasterize every page first.
+ */
+export type OcrMode = 'skip' | 'redo' | 'force';
+
+export interface OcrOptions {
+  readonly language: 'eng';
+  readonly mode: OcrMode;
+  /** Straighten recognized page images. Not available with redo. */
+  readonly deskew: boolean;
+  /** Correct sideways or upside-down recognized pages. */
+  readonly rotate: boolean;
+}
+
 export interface OcrMetadata {
   readonly originalBytes: number;
   readonly outputBytes: number;
   readonly pages: number;
   readonly language: 'eng';
+  readonly mode: OcrMode;
+  readonly deskew: boolean;
+  readonly rotate: boolean;
   /** Pages given a validated text layer, rather than an engine exit-code estimate. */
   readonly pagesOcred: number;
   readonly pagesSkipped: number;
