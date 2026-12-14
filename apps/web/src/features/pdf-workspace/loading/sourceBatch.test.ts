@@ -301,3 +301,25 @@ describe('loadSourceBatch', () => {
     expect(registry.size).toBe(0);
   });
 });
+
+describe('encrypted sources', () => {
+  it('links a password-protected PDF to the Unlock tool', async () => {
+    const passwordError = Object.assign(new Error('No password given'), {
+      name: 'PasswordException',
+    });
+    const loader: PdfLoader = vi.fn(() => Promise.reject(passwordError));
+    const result = await loadSourceBatch([createFile('locked.pdf')], {
+      registry: new SourceDocumentRegistry(),
+      loader,
+      createSourceId: createSourceFactory(),
+      createPageId: createPageFactory,
+    });
+    expect(result.issues).toEqual([
+      {
+        fileName: 'locked.pdf',
+        message: 'This PDF is password-protected. Unlock it first.',
+        action: { href: '#/tools/unlock', label: 'Unlock PDF' },
+      },
+    ]);
+  });
+});
