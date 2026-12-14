@@ -77,7 +77,9 @@ async function withSecretFile<T>(
   content: string,
   use: (path: string) => Promise<T>,
 ): Promise<T> {
-  const path = join(directory, `secret-${randomBytes(8).toString('hex')}`);
+  // Ubuntu's AppArmor profile for /usr/bin/qpdf only lets it open .pdf, .qdf
+  // and .json files under /tmp; an extensionless file is denied at open().
+  const path = join(directory, `secret-${randomBytes(8).toString('hex')}.json`);
   try {
     await writeFile(path, content, {
       flag: 'wx',
@@ -95,9 +97,9 @@ function yesNo(value: boolean): 'y' | 'n' {
 
 /**
  * A qpdf job (--job-json-file) that encrypts input into output. Passwords are
- * included, so it goes to a secret file. Job JSON is used instead of an
- * @argfile or --password-file: some qpdf 12 builds failed to read those, and
- * JSON needs no quoting for passwords with spaces, dashes or a leading @.
+ * included, so it goes to a secret file. Job JSON needs no quoting for
+ * passwords with spaces, dashes or a leading @, and its .json name is one
+ * Ubuntu's qpdf AppArmor profile allows (see withSecretFile).
  */
 export function encryptionJob(
   input: string,

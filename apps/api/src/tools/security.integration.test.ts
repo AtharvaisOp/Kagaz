@@ -51,8 +51,11 @@ function recordingRunner() {
   const runner = async (request: NativeRequest) => {
     const secretModes: number[] = [];
     for (const name of await readdir(request.cwd))
-      if (name.startsWith('secret-'))
+      if (name.startsWith('secret-')) {
+        // Ubuntu's qpdf AppArmor profile only opens .pdf, .qdf and .json.
+        expect(name).toMatch(/\.json$/);
         secretModes.push((await stat(join(request.cwd, name))).mode & 0o777);
+      }
     calls.push({ args: request.args, secretModes });
     return runNative(request);
   };
