@@ -1,12 +1,17 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_NATIVE_POLICY, runNative } from './nativeRunner.js';
-import { encryptionJob } from './security.js';
+import {
+  DEFAULT_NATIVE_POLICY,
+  runNative,
+  type NativeRequest,
+} from './nativeRunner.js';
+import { encryptionJob, protectPdf } from './security.js';
+import { createTempWorkspace } from './workspace.js';
 
 /**
  * Diagnoses qpdf encryption under the same process limits and environment the
@@ -150,6 +155,65 @@ describe.runIf(process.platform === 'linux')(
         status: 0,
         output: true,
       });
+    });
+
+    it('records every qpdf call protectPdf makes', async () => {
+      const workspace = await createTempWorkspace(directory);
+      const doc = await PDFDocument.create();
+      doc.addPage().drawText('diagnostic');
+      await writeFile(workspace.input, await doc.save());
+      const calls: unknown[] = [];
+      const runner = async (request: NativeRequest) => {
+        const secretFiles = (await readdir(request.cwd)).filter((name) =>
+          name.startsWith('secret-'),
+        ).length;
+        const args = request.args.map((arg) => arg.replace(directory, '<dir>'));
+        try {
+          const result = await runNative(request);
+          calls.push({
+            args,
+            secretFiles,
+            exitCode: result.exitCode,
+            stdout: result.stdout.slice(0, 300),
+            stderr: result.stderr.slice(0, 2000),
+          });
+          return result;
+        } catch (error) {
+          calls.push({
+            args,
+            secretFiles,
+            rejected: error instanceof Error ? error.message : 'unknown',
+          });
+          throw error;
+        }
+      };
+      const outcome = await protectPdf(
+        workspace.input,
+        workspace.output,
+        {
+          userPassword: 'diag-user',
+          ownerPassword: null,
+          permissions: {
+            print: true,
+            copy: true,
+            modify: true,
+            annotate: true,
+          },
+        },
+        new AbortController().signal,
+        { qpdf, runner },
+      ).then(
+        () => 'ok',
+        (error: unknown) =>
+          error instanceof Error
+            ? `${error.name}: ${error.message}`
+            : 'unknown',
+      );
+      process.stderr.write(
+        `QPDF-PROTECT-DIAGNOSTIC ${JSON.stringify({ outcome, calls })}\n`,
+      );
+      await workspace.cleanup();
+      expect(outcome).toBe('ok');
     });
   },
 );
