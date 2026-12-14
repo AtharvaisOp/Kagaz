@@ -27,6 +27,8 @@ const result: RetrievalResult = {
   chunkIndex: 0,
   excerpt:
     'The selected source passage says payment is due within thirty days.',
+  passageText:
+    'The selected source passage says payment is due within thirty days.',
   matchReason: 'All 2 search terms matched',
   matchedTerms: ['payment', 'days'],
   score: 2.4,
@@ -61,13 +63,13 @@ describe('future explicit context-sharing contract', () => {
       passages: [
         {
           passageId: result.id,
-          text: result.excerpt,
+          text: result.passageText,
           citation: { workspacePageId: 'page-b', pageNumber: 1 },
         },
       ],
       documentTextTrust: 'untrusted_document_data',
     });
-    expect(request?.contextCharacters).toBe(result.excerpt.length);
+    expect(request?.contextCharacters).toBe(result.passageText.length);
     expect(request?.privacyDisclosure).toContain('leave this browser');
   });
 

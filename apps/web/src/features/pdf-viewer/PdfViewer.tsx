@@ -452,6 +452,22 @@ export function PdfViewer({
           forms={formController}
           redactions={redactionController.state.present}
           retrievalResetRef={retrievalResetRef}
+          onExtractPages={(pageIds) => {
+            const selectedPages = pageIds
+              .map((id) => pages.find((page) => page.id === id))
+              .filter((page): page is WorkspacePage => Boolean(page));
+            if (selectedPages.length !== pageIds.length)
+              return 'Those pages are no longer in the document.';
+            const reason = exportBlocked
+              ? 'Finish or cancel the active text edit before downloading pages.'
+              : (formController.getExportBlockReason(selectedPages) ??
+                annotationController.getExportBlockReason(selectedPages));
+            if (reason) return reason;
+            if (exportState.status === 'exporting')
+              return 'Another download is still being prepared.';
+            onExtractPages(selectedPages);
+            return null;
+          }}
           onClose={closeAssistant}
         />
       ) : null}

@@ -262,6 +262,7 @@ suite(
                 status: 'answered',
                 text: 'Payment is due in 30 days.',
                 citations: ['passage-1'],
+                suggestedActions: [],
               },
               usage: { inputTokens: 100, outputTokens: 20 },
             });

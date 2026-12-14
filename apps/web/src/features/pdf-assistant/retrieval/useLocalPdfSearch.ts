@@ -327,7 +327,15 @@ export function useLocalPdfSearch({
   );
 
   const search = useCallback(
-    async (input: string) => {
+    /**
+     * Resolves with the results now shown (current page numbers, redacted
+     * pages excluded), or null when the search did not complete.
+     */
+    async (
+      input: string,
+    ): Promise<
+      readonly (RetrievalResult & { pageNumber: number })[] | null
+    > => {
       stopActiveRun();
       const id = nextRunId.current;
       const controller = new AbortController();
@@ -346,7 +354,7 @@ export function useLocalPdfSearch({
           message: queryErrorMessage(parsed.reason),
           messageKind: 'error',
         }));
-        return;
+        return null;
       }
       if (
         parsed.query.pageNumber !== null &&
@@ -362,7 +370,7 @@ export function useLocalPdfSearch({
           message: 'That page number is outside the current workspace.',
           messageKind: 'error',
         }));
-        return;
+        return null;
       }
       if (currentPages.length === 0) {
         activeRun.current = null;
@@ -375,7 +383,7 @@ export function useLocalPdfSearch({
           message: 'Open a PDF before searching its text.',
           messageKind: 'error',
         }));
-        return;
+        return null;
       }
 
       setState({
@@ -397,7 +405,7 @@ export function useLocalPdfSearch({
           pageTextExtractor,
           controller.signal,
           (progress) => {
-            if (activeRun.current?.id !== id) return;
+            if (activeRun.current?.id !== id) return null;
             setState((current) => ({
               ...current,
               status: 'indexing',
@@ -405,7 +413,8 @@ export function useLocalPdfSearch({
             }));
           },
         );
-        if (activeRun.current?.id !== id || controller.signal.aborted) return;
+        if (activeRun.current?.id !== id || controller.signal.aborted)
+          return null;
 
         setState((current) => ({
           ...current,
@@ -413,7 +422,8 @@ export function useLocalPdfSearch({
           summary,
         }));
         await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-        if (activeRun.current?.id !== id || controller.signal.aborted) return;
+        if (activeRun.current?.id !== id || controller.signal.aborted)
+          return null;
 
         const latestPages = pagesRef.current;
         const latestBlocked = blockedRef.current;
@@ -428,7 +438,7 @@ export function useLocalPdfSearch({
             totalMatches: 0,
             limited: false,
           }));
-          return;
+          return null;
         }
 
         const availableResults = response.response.results.filter((result) =>
@@ -453,8 +463,14 @@ export function useLocalPdfSearch({
           messageKind: response.response.totalMatches > 0 ? 'status' : 'status',
         });
         activeRun.current = null;
+        return availableResults.flatMap((result) => {
+          const resolved = pageMap.get(result.pageId);
+          return resolved && !latestBlocked.has(result.sourcePageKey)
+            ? [{ ...result, pageNumber: resolved.pageNumber }]
+            : [];
+        });
       } catch (error) {
-        if (activeRun.current?.id !== id) return;
+        if (activeRun.current?.id !== id) return null;
         activeRun.current = null;
         if (
           controller.signal.aborted ||
@@ -467,7 +483,7 @@ export function useLocalPdfSearch({
             message: 'Search cancelled. No document changes were made.',
             messageKind: 'cancelled',
           }));
-          return;
+          return null;
         }
         setState((current) => ({
           ...current,
@@ -477,6 +493,7 @@ export function useLocalPdfSearch({
             'Kagaz could not read one or more pages. Search again or check whether the PDF is supported.',
           messageKind: 'error',
         }));
+        return null;
       }
     },
     [index, pageMap, pageTextExtractor, stopActiveRun],
@@ -505,14 +522,31 @@ export function useLocalPdfSearch({
     return [{ ...result, pageNumber: resolved.pageNumber }];
   });
 
+  const pagePassages = useCallback(
+    (pageId: string) =>
+      index.pagePassages(pagesRef.current, blockedRef.current, pageId),
+    [index],
+  );
+
   return {
     state,
     search,
     cancel,
     clear,
     visibleResults,
+    pagePassages,
     pendingRedactionPageNumbers,
     blockedSourcePages,
+    /**
+     * Changes when pages, committed form values or redactions change. A new
+     * search or (re)indexing does not change it: offered passages carry their
+     * own text, and sharing re-checks the exact passages shown at send time.
+     */
+    workspaceRevision: JSON.stringify([
+      structureSignature,
+      formSignature,
+      [...blockedSourcePages].sort(),
+    ]),
     // A review belongs to one precise local retrieval/workspace snapshot.
     // This includes form text only in memory; it is never sent as metadata.
     contextRevision: JSON.stringify([

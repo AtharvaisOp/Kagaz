@@ -35,7 +35,12 @@ const request: AssistantAnswerRequest = {
 };
 const answer = {
   requestId: request.requestId,
-  answer: { status: 'answered', text: 'In 30 days.', citations: ['p1'] },
+  answer: {
+    status: 'answered',
+    text: 'In 30 days.',
+    citations: ['p1'],
+    suggestedActions: [],
+  },
   usage,
 };
 

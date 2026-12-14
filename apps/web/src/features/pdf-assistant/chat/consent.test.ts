@@ -23,6 +23,7 @@ const result: RetrievalResult = {
   provenance: 'source-pdf',
   chunkIndex: 0,
   excerpt: 'Payment is due within thirty days.',
+  passageText: 'Payment is due within thirty days.',
   matchReason: 'matched',
   matchedTerms: ['payment'],
   score: 1,
@@ -54,6 +55,7 @@ const answer: AssistantAnswerResponse = {
     status: 'answered',
     text: 'Within thirty days.',
     citations: ['passage-a'],
+    suggestedActions: [],
   },
   usage,
 };
@@ -93,7 +95,9 @@ describe('per-request AI passage consent', () => {
       { ...input, question: 'Summarize payment obligations' },
       {
         ...input,
-        results: [{ ...result, excerpt: 'Payment is due within sixty days.' }],
+        results: [
+          { ...result, passageText: 'Payment is due within sixty days.' },
+        ],
       },
       { ...input, selectedPassageIds: [] },
     ])
@@ -122,11 +126,11 @@ describe('per-request AI passage consent', () => {
       {
         ...input,
         results: [
-          { ...result, excerpt: 'a'.repeat(10_000) },
+          { ...result, passageText: 'a'.repeat(10_000) },
           {
             ...result,
             id: 'not-selected',
-            excerpt: 'private unselected passage',
+            passageText: 'private unselected passage',
           },
         ],
       },
@@ -184,6 +188,7 @@ describe('per-request AI passage consent', () => {
             status: 'insufficient-evidence',
             text: 'No deadline is present in these excerpts.',
             citations: [],
+            suggestedActions: [],
           },
         },
         request,

@@ -17,6 +17,8 @@ export type AssistantDiagnostic =
         | 'invalid-response'
         | 'response-processing-error';
       readonly providerHttpStatus: number | null;
+      /** Provider error identifier such as `permission_denied`; never free text. */
+      readonly providerErrorCode: string | null;
       readonly responseReceived: boolean;
       readonly durationMs: number;
     }

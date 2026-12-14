@@ -66,7 +66,12 @@ function fixture(
     active: false,
   });
   const generate = vi.fn<AssistantProvider['generate']>().mockResolvedValue({
-    answer: { status: 'answered', text: 'Tomorrow.', citations: ['p1'] },
+    answer: {
+      status: 'answered',
+      text: 'Tomorrow.',
+      citations: ['p1'],
+      suggestedActions: [],
+    },
     usage: { inputTokens: 1_000, outputTokens: 100 },
   });
   const authenticate = vi
@@ -312,7 +317,12 @@ describe('billable generation admission and settlement', () => {
   it('keeps the maximum reservation when provider usage is missing', async () => {
     const { service, generate, settle } = fixture();
     generate.mockResolvedValue({
-      answer: { status: 'answered', text: 'Tomorrow.', citations: ['p1'] },
+      answer: {
+        status: 'answered',
+        text: 'Tomorrow.',
+        citations: ['p1'],
+        suggestedActions: [],
+      },
       usage: null,
     });
     await service.answer('uid', body(), new AbortController().signal);
@@ -366,7 +376,12 @@ describe('billable generation admission and settlement', () => {
       await expect(
         service.answer('uid-private', body(), new AbortController().signal),
       ).resolves.toMatchObject({
-        answer: { status: 'answered', text: 'Tomorrow.', citations: ['p1'] },
+        answer: {
+          status: 'answered',
+          text: 'Tomorrow.',
+          citations: ['p1'],
+          suggestedActions: [],
+        },
         usage: null,
       });
       expect(generate).toHaveBeenCalledTimes(1);
@@ -433,7 +448,7 @@ describe('billable generation admission and settlement', () => {
     const result = service.answer('uid', body(), new AbortController().signal);
     await vi.advanceTimersByTimeAsync(2_000);
     await expect(result).resolves.toMatchObject({
-      answer: { text: 'Tomorrow.', citations: ['p1'] },
+      answer: { text: 'Tomorrow.', citations: ['p1'], suggestedActions: [] },
       usage: null,
     });
     expect(generate).toHaveBeenCalledTimes(1);
@@ -467,7 +482,7 @@ describe('billable generation admission and settlement', () => {
       );
       await vi.advanceTimersByTimeAsync(100);
       await expect(result).resolves.toMatchObject({
-        answer: { text: 'Tomorrow.', citations: ['p1'] },
+        answer: { text: 'Tomorrow.', citations: ['p1'], suggestedActions: [] },
         usage: null,
       });
       expect(generate).toHaveBeenCalledTimes(1);
