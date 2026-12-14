@@ -119,11 +119,26 @@ export interface AssistantAnswerRequest {
   readonly context: ExplicitContextShareRequest;
 }
 
+/**
+ * A follow-up the model may propose (at most 3 per answer). It is never
+ * executed by the server: the browser maps the passage to a current page,
+ * revalidates it and applies it only after the user approves.
+ */
+export interface AssistantSuggestedAction {
+  readonly kind: 'go_to_page' | 'add_note' | 'extract_pages';
+  /** An approved passage ID from the same request. */
+  readonly passageId: string;
+  /** Printable ASCII note (max 200 characters) for add_note; empty otherwise. */
+  readonly note: string;
+}
+
 export interface AssistantGroundedAnswer {
   readonly status: 'answered' | 'insufficient-evidence' | 'refused';
   readonly text: string;
   /** Only approved passage IDs; current page numbers are resolved in the browser. */
   readonly citations: readonly string[];
+  /** Empty unless the answer is `answered`. */
+  readonly suggestedActions: readonly AssistantSuggestedAction[];
 }
 
 export interface AssistantUsageStatus {

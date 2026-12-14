@@ -136,6 +136,8 @@ export interface RetrievalResult {
   readonly fieldLabel?: string;
   readonly chunkIndex: number;
   readonly excerpt: string;
+  /** The whole indexed chunk (at most maxChunkCharacters), shared with AI Chat. */
+  readonly passageText: string;
   readonly matchReason: string;
   readonly matchedTerms: readonly string[];
   readonly score: number;
@@ -858,6 +860,7 @@ export class LocalPdfRetrievalIndex {
             query.terms,
             RETRIEVAL_LIMITS.maxExcerptCharacters,
           ),
+          passageText: candidate.text,
           matchReason: reason,
           matchedTerms,
           score,
@@ -886,6 +889,39 @@ export class LocalPdfRetrievalIndex {
         limited: totalMatches > bounded.length || projectionLimited,
       },
     };
+  }
+
+  /**
+   * Already-indexed source passages of one workspace page, in reading order,
+   * for including the page the user is viewing. Never indexes on its own.
+   */
+  pagePassages(
+    pages: readonly WorkspacePage[],
+    blockedSourcePages: ReadonlySet<string>,
+    pageId: string,
+    limit = 2,
+  ): RetrievalResult[] {
+    const page = pages.find((candidate) => candidate.id === pageId);
+    if (!page) return [];
+    const sourceKey = sourcePageKey(page);
+    const indexed = this.sourcePages.get(sourceKey);
+    if (!indexed || indexed.failed || blockedSourcePages.has(sourceKey))
+      return [];
+    return indexed.chunks
+      .filter((chunk) => chunk.text.trim())
+      .slice(0, limit)
+      .map((chunk) => ({
+        id: `${page.id}:source:${chunk.index}`,
+        pageId: page.id,
+        sourcePageKey: sourceKey,
+        chunkIndex: chunk.index,
+        provenance: 'source-pdf' as const,
+        excerpt: chunk.text.slice(0, RETRIEVAL_LIMITS.maxExcerptCharacters),
+        passageText: chunk.text,
+        matchReason: 'Page you are viewing',
+        matchedTerms: [],
+        score: 0,
+      }));
   }
 
   private rebuildChunks(): void {

@@ -1,6 +1,7 @@
 import type {
   AssistantAnswerRequest,
   AssistantAnswerResponse,
+  AssistantSuggestedAction,
   AssistantUsageStatus,
 } from '@kagaz/shared-types';
 import { belongsToReviewedContext } from './consent';
@@ -90,6 +91,43 @@ export function readUsage(value: unknown): AssistantUsageStatus | null {
   };
 }
 
+const SUGGESTED_ACTION_KINDS: readonly AssistantSuggestedAction['kind'][] = [
+  'go_to_page',
+  'add_note',
+  'extract_pages',
+];
+
+/** Mirrors the server's checks; anything unexpected is dropped, not trusted. */
+export function readSuggestedActions(
+  value: unknown,
+  status: string,
+  citations: readonly string[],
+): AssistantSuggestedAction[] {
+  if (status !== 'answered' || !Array.isArray(value)) return [];
+  const accepted: AssistantSuggestedAction[] = [];
+  for (const candidate of value.slice(0, 3)) {
+    if (
+      !record(candidate) ||
+      typeof candidate.kind !== 'string' ||
+      !(SUGGESTED_ACTION_KINDS as readonly string[]).includes(candidate.kind) ||
+      typeof candidate.passageId !== 'string' ||
+      !citations.includes(candidate.passageId) ||
+      typeof candidate.note !== 'string'
+    )
+      continue;
+    const kind = candidate.kind as AssistantSuggestedAction['kind'];
+    const note = candidate.note.trim();
+    if (
+      kind === 'add_note'
+        ? !note || note.length > 200 || !/^[\x20-\x7e]+$/u.test(note)
+        : note !== ''
+    )
+      continue;
+    accepted.push({ kind, passageId: candidate.passageId, note });
+  }
+  return accepted;
+}
+
 export function readAnswer(
   value: unknown,
   request: AssistantAnswerRequest,
@@ -123,6 +161,11 @@ export function readAnswer(
       status: value.answer
         .status as AssistantAnswerResponse['answer']['status'],
       citations: value.answer.citations,
+      suggestedActions: readSuggestedActions(
+        value.answer.suggestedActions,
+        value.answer.status,
+        value.answer.citations,
+      ),
     },
   };
   return belongsToReviewedContext(response, request) ? response : null;

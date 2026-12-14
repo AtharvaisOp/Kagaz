@@ -134,33 +134,36 @@ async function freshAccount(label) {
   await login(`phase6c-${label}-${runId}@example.test`);
 }
 async function prepareReview() {
-  await page.locator('#assistant-chat-question').fill('When is payment due?');
-  await assistant()
-    .getByRole('button', { name: 'Find passages locally', exact: true })
-    .click();
-  await assistant()
-    .getByRole('checkbox', { name: 'Share passage 1 from page 1', exact: true })
-    .check();
-  await assistant()
-    .getByRole('button', { name: 'Review context', exact: true })
-    .click();
-  await page.locator('#assistant-context-review-title').waitFor();
-  return JSON.parse(
-    await assistant().locator('.assistant-context-data pre').textContent(),
+  const question = 'When is payment due?';
+  await page.locator('#assistant-chat-question').fill(question);
+  await button('Find passages').click();
+  const best = assistant().getByRole('checkbox', {
+    name: 'Share passage 1 from page 1',
+    exact: true,
+  });
+  await best.waitFor();
+  assert(await best.isChecked(), 'The best passage is pre-selected.');
+  const passages = await assistant()
+    .locator('.assistant-chat-passages li[data-selected] blockquote')
+    .allTextContents();
+  assert(passages.length > 0);
+  assert(
+    !passages.some((text) => text.includes('PRIVATE-UNSELECTED')),
+    'Unrelated passages are not pre-selected.',
   );
+  return { question, passages };
 }
 async function generate(review) {
   const prior = answerPosts().length;
-  await assistant()
-    .getByRole('button', { name: 'Share and Generate', exact: true })
-    .click();
+  await button('Ask AI').click();
   await assistant().locator('.assistant-chat-answer').waitFor();
   assert.equal(answerPosts().length, prior + 1);
   const request = JSON.parse(answerPosts().at(-1).body);
+  assert.equal(request.context.question, review.question);
   assert.deepEqual(
-    request.context,
-    review,
-    'Exact reviewed context must be transmitted.',
+    request.context.passages.map((passage) => passage.text),
+    review.passages,
+    'Exactly the checked passages shown in the dialog must be transmitted.',
   );
   assert.equal(request.consent.approved, true);
   assert(!Object.hasOwn(request, 'uid'));
@@ -181,7 +184,7 @@ async function delayedGeneration() {
   const calls = async () =>
     (await (await fetch(`${apiUrl}/__test__/status`)).json()).calls;
   const prior = await calls();
-  await button('Share and Generate').click();
+  await button('Ask AI').click();
   for (let attempt = 0; attempt < 100; attempt += 1) {
     if ((await calls()) > prior) return;
     await delay(50);
@@ -207,12 +210,12 @@ async function assertRedactionProtection() {
   await assistant().locator('.assistant-redaction-notice').waitFor();
   assert.equal(
     await assistant()
-      .locator('.assistant-chat-answer, .assistant-context-review')
+      .locator('.assistant-chat-answer, .assistant-chat-context')
       .count(),
     0,
   );
   await page.locator('#assistant-chat-question').fill('payment');
-  await button('Find passages locally').click();
+  await button('Find passages').click();
   await assistant()
     .getByText(/No matching passage was found/u)
     .first()
@@ -235,8 +238,7 @@ async function assertRedactionProtection() {
 async function responsiveScreenshots(stage) {
   for (const width of [1440, 768, 390, 360]) {
     await page.setViewportSize({ width, height: 950 });
-    if (stage === 'review')
-      await button('Share and Generate').scrollIntoViewIfNeeded();
+    if (stage === 'review') await button('Ask AI').scrollIntoViewIfNeeded();
     if (stage === 'answer')
       await assistant()
         .locator('.assistant-chat-answer')
@@ -334,8 +336,12 @@ try {
     'Actual Google sign-in button and Auth emulator popup return to AI Chat without sending.',
   );
   const reviewed = await prepareReview();
-  assert.equal(answerPosts().length, 0, 'Review never sends document text.');
-  await button('Share and Generate').focus();
+  assert.equal(
+    answerPosts().length,
+    0,
+    'Finding passages never sends document text.',
+  );
+  await button('Ask AI').focus();
   await page.keyboard.press('Tab');
   assert.equal(
     await page.evaluate(() =>
@@ -344,18 +350,32 @@ try {
     'Close AI Assistant',
     'Keyboard focus wraps within the modal.',
   );
-  await button('Share and Generate').focus();
+  await button('Ask AI').focus();
   await responsiveScreenshots('review');
   outcomes.push(
     'Authenticated passage review, keyboard modal wrap, reduced motion and 1440/768/390/360px layouts.',
   );
   await generate(reviewed);
+  const answeredCount = answerPosts().length;
+  const prior6cAnswerCount = () => answeredCount;
   await assistant()
     .getByText(/4 of 5|4 remaining|4 AI generations|4 generations/u)
     .first()
     .waitFor();
   outcomes.push(
     'Verified Google emulator token, server usage, explicit review and exact payload.',
+  );
+  await assistant()
+    .getByRole('group', { name: 'Next steps' })
+    .getByRole('button', { name: /^Add a note on page 1/u })
+    .click();
+  assert.equal(answerPosts().length, prior6cAnswerCount());
+  await button('Add note').click();
+  await assistant()
+    .locator('.assistant-chat-suggestions .assistant-success')
+    .waitFor();
+  outcomes.push(
+    'Answer suggests citation-based next steps; a note is added only after approval and without another AI request.',
   );
   await assistant().locator('.assistant-chat-answer').scrollIntoViewIfNeeded();
   await responsiveScreenshots('answer');
@@ -382,7 +402,7 @@ try {
     .waitFor();
   assert.equal(
     await assistant()
-      .getByRole('button', { name: 'Share and Generate', exact: true })
+      .getByRole('button', { name: 'Ask AI', exact: true })
       .count(),
     0,
   );
@@ -394,7 +414,7 @@ try {
   await prepareReview();
   await delayedGeneration();
   await assistant()
-    .getByRole('button', { name: 'Cancel generation', exact: true })
+    .getByRole('button', { name: 'Cancel request', exact: true })
     .click();
   await assistant()
     .getByText(/cannot be retracted/u)
@@ -415,7 +435,7 @@ try {
   await delay(1650);
   assert.equal(
     await assistant()
-      .locator('.assistant-chat-answer, .assistant-context-review')
+      .locator('.assistant-chat-answer, .assistant-chat-context')
       .count(),
     0,
   );
@@ -443,7 +463,7 @@ try {
       user.getIdToken = original;
     };
   });
-  await button('Share and Generate').click();
+  await button('Ask AI').click();
   await page.waitForFunction(
     () => typeof globalThis.__phase6cReleaseToken === 'function',
   );
@@ -475,7 +495,7 @@ try {
   assert.equal(answerPosts().length, beforeDeferred);
   assert.equal(
     await assistant()
-      .locator('.assistant-chat-answer, .assistant-context-review')
+      .locator('.assistant-chat-answer, .assistant-chat-context')
       .count(),
     0,
   );
@@ -496,12 +516,12 @@ try {
   await delay(1650);
   assert.equal(
     await assistant()
-      .locator('.assistant-chat-answer, .assistant-context-review')
+      .locator('.assistant-chat-answer, .assistant-chat-context')
       .count(),
     0,
   );
   await page.locator('#assistant-chat-question').fill('REPLACEMENT-ONLY');
-  await button('Find passages locally').click();
+  await button('Find passages').click();
   await assistant()
     .getByRole('checkbox', { name: 'Share passage 1 from page 1', exact: true })
     .waitFor();

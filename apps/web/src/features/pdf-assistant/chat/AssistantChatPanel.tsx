@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -12,6 +13,7 @@ import type {
 import type { WorkspacePage } from '../../pdf-workspace/model/types';
 import type { useLocalPdfSearch } from '../retrieval/useLocalPdfSearch';
 import { REMOTE_CONTEXT_LIMITS } from '../retrieval/contextSharing';
+import type { AssistantExecutionResult, AssistantOperation } from '../types';
 import { useGoogleAuth } from './useGoogleAuth';
 import type { User } from './firebaseAuth';
 import {
@@ -24,10 +26,33 @@ import {
   fetchAssistantUsage,
   generateAssistantAnswer,
 } from './assistantClient';
+import {
+  autoPickPassages,
+  mergeChatPassages,
+  passageBytes,
+  selectionPassage,
+  type ChatPassage,
+} from './chatContext';
+import {
+  buildAnswerSuggestions,
+  describeSuggestion,
+  type AnswerSuggestion,
+} from './answerSuggestions';
 
 interface ChatProps {
   readonly pages: readonly WorkspacePage[];
   readonly search: ReturnType<typeof useLocalPdfSearch>;
+  /** The page being viewed; its text is offered as context. */
+  readonly currentPageId: string | null;
+  /** Text selected in the PDF when the assistant opened. */
+  readonly pdfSelection: {
+    readonly pageId: string;
+    readonly text: string;
+  } | null;
+  readonly onApplyOperation: (
+    operation: AssistantOperation,
+  ) => Promise<AssistantExecutionResult>;
+  readonly onExtractPages: (pageIds: readonly string[]) => string | null;
   readonly onNavigate: (pageId: string) => void;
 }
 
@@ -38,8 +63,8 @@ export function AssistantChatPanel(props: ChatProps) {
       <div className="assistant-search-intro">
         <h3 id="assistant-chat-title">AI Chat</h3>
         <p>
-          Ask Groq about passages you choose. Every generation needs a fresh
-          review.
+          Ask a question. Kagaz picks the most relevant passages on your device;
+          you can change them before anything is sent.
         </p>
       </div>
       {auth.status === 'checking' ? (
@@ -107,9 +132,20 @@ export function AssistantChatPanel(props: ChatProps) {
   );
 }
 
+function pageList(numbers: readonly number[]): string {
+  const unique = [...new Set(numbers)].sort((a, b) => a - b);
+  return unique.length === 1
+    ? `page ${unique[0]}`
+    : `pages ${unique.join(', ')}`;
+}
+
 function AuthenticatedChat({
   pages,
   search,
+  currentPageId,
+  pdfSelection,
+  onApplyOperation,
+  onExtractPages,
   onNavigate,
   user,
   isSessionCurrent,
@@ -120,8 +156,10 @@ function AuthenticatedChat({
   readonly onSignOut: () => void;
 }) {
   const [question, setQuestion] = useState('');
+  /** The question the offered passages were found for. */
+  const [preparedFor, setPreparedFor] = useState<string | null>(null);
+  const [pinned, setPinned] = useState<readonly ChatPassage[]>([]);
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
-  const [review, setReview] = useState<ContextReview | null>(null);
   const [response, setResponse] = useState<{
     readonly revision: string;
     readonly value: AssistantAnswerResponse;
@@ -132,42 +170,68 @@ function AuthenticatedChat({
   const [generating, setGenerating] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pendingSuggestion, setPendingSuggestion] =
+    useState<AnswerSuggestion | null>(null);
+  const [suggestionBusy, setSuggestionBusy] = useState(false);
+  const [suggestionResult, setSuggestionResult] = useState<{
+    readonly kind: 'success' | 'error';
+    readonly text: string;
+  } | null>(null);
   const requestRef = useRef<AbortController | null>(null);
   const usageRef = useRef<AbortController | null>(null);
   const live = useRef(true);
-  const revisionRef = useRef(search.contextRevision);
-  const currentRef = useRef({ question, selectedIds, pages, search });
-  const previousRevision = useRef(search.contextRevision);
-  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const preparingRef = useRef<string | null>(null);
+  const revision = search.workspaceRevision;
+  const revisionRef = useRef(revision);
+  const previousRevision = useRef(revision);
+  const answerHeading = useRef<HTMLHeadingElement>(null);
 
-  const clearPrivateState = useCallback(() => {
-    requestRef.current?.abort();
-    requestRef.current = null;
-    setGenerating(false);
-    setReview(null);
-    setResponse(null);
+  const passages = useMemo(
+    () => mergeChatPassages(pinned, search.visibleResults),
+    [pinned, search.visibleResults],
+  );
+  const currentRef = useRef({ question, selectedIds, pages, search, passages });
+
+  const resetContext = useCallback(() => {
+    preparingRef.current = null;
+    setPreparedFor(null);
+    setPinned([]);
     setSelectedIds([]);
   }, []);
 
+  const abortGeneration = useCallback(() => {
+    requestRef.current?.abort();
+    requestRef.current = null;
+    setGenerating(false);
+  }, []);
+
   useLayoutEffect(() => {
-    revisionRef.current = search.contextRevision;
-    currentRef.current = { question, selectedIds, pages, search };
-    if (previousRevision.current !== search.contextRevision) {
-      previousRevision.current = search.contextRevision;
+    revisionRef.current = revision;
+    currentRef.current = { question, selectedIds, pages, search, passages };
+    if (previousRevision.current !== revision) {
+      previousRevision.current = revision;
       const hadTransmission = requestRef.current !== null;
-      clearPrivateState();
+      abortGeneration();
+      resetContext();
+      setResponse(null);
+      setPendingSuggestion(null);
       if (hadTransmission) setUsage(null);
       setMessage(
         hadTransmission
-          ? 'The document or retrieval changed. The old request was cancelled and its answer discarded. Already shared text cannot be retracted; a generation attempt may be counted. Refresh usage before another request.'
-          : 'The document or retrieval changed. Select passages and review again.',
+          ? 'The document changed. The request was cancelled and its answer discarded. Text already sent cannot be retracted; a generation attempt may be counted.'
+          : 'The document changed. Ask again to pick fresh passages.',
       );
     }
-  }, [clearPrivateState, pages, question, search, selectedIds]);
-
-  useLayoutEffect(() => {
-    if (review) reviewHeading.current?.focus({ preventScroll: true });
-  }, [review]);
+  }, [
+    abortGeneration,
+    pages,
+    passages,
+    question,
+    resetContext,
+    revision,
+    search,
+    selectedIds,
+  ]);
 
   useLayoutEffect(() => {
     live.current = true;
@@ -177,6 +241,10 @@ function AuthenticatedChat({
       usageRef.current?.abort();
     };
   }, []);
+
+  useLayoutEffect(() => {
+    if (response) answerHeading.current?.focus({ preventScroll: true });
+  }, [response]);
 
   const refreshUsage = useCallback(async () => {
     usageRef.current?.abort();
@@ -230,7 +298,7 @@ function AuthenticatedChat({
       {
         question: current.question,
         selectedPassageIds: current.selectedIds,
-        results: current.search.visibleResults,
+        results: current.passages,
         pages: current.pages,
         blockedSourcePages: current.search.blockedSourcePages,
       },
@@ -238,10 +306,52 @@ function AuthenticatedChat({
     );
   };
 
-  const generate = async () => {
-    const approved = review;
+  const findPassages = async () => {
+    const text = question.trim();
+    if (!text) return;
+    abortGeneration();
+    setMessage(null);
+    setError(null);
+    setPendingSuggestion(null);
+    setSuggestionResult(null);
+    resetContext();
+    preparingRef.current = text;
+    const results = await search.search(text);
+    if (!live.current || preparingRef.current !== text || !results) return;
+    preparingRef.current = null;
+    // Offer the selected PDF text first; the viewed page is a strong hint
+    // but only worth budget when the search found nothing on it.
+    const currentPages = currentRef.current.pages;
+    const nextPinned: ChatPassage[] = [];
+    const selected = selectionPassage(pdfSelection, currentPages);
+    if (selected && !search.blockedSourcePages.has(selected.sourcePageKey))
+      nextPinned.push(selected);
+    const pageIndex = currentPages.findIndex(
+      (page) => page.id === currentPageId,
+    );
     if (
-      !approved ||
+      currentPageId &&
+      pageIndex >= 0 &&
+      !results.some((result) => result.pageId === currentPageId)
+    )
+      for (const passage of search.pagePassages(currentPageId).slice(0, 1))
+        nextPinned.push({
+          ...passage,
+          pageNumber: pageIndex + 1,
+          pinned: 'current-page',
+        });
+    const offered = mergeChatPassages(nextPinned, results);
+    setPinned(nextPinned);
+    setSelectedIds(autoPickPassages(offered));
+    setPreparedFor(text);
+    if (offered.length === 0)
+      setMessage(
+        'Tip: select the text in the PDF, then reopen the assistant to ask about it directly.',
+      );
+  };
+
+  const generate = async () => {
+    if (
       !isSessionCurrent() ||
       requestRef.current ||
       !usage?.available ||
@@ -249,72 +359,63 @@ function AuthenticatedChat({
       usage.active
     )
       return;
-    const request = approveReviewedContext(
-      approved,
-      makeCurrentReview(),
-      crypto.randomUUID(),
-      new Date().toISOString(),
-    );
-    if (!request) {
-      clearPrivateState();
+    // Pressing Ask AI with the exact passages listed is the approval.
+    const approved = makeCurrentReview();
+    const request = approved
+      ? approveReviewedContext(
+          approved,
+          makeCurrentReview(),
+          crypto.randomUUID(),
+          new Date().toISOString(),
+        )
+      : null;
+    if (!approved || !request) {
       setError(
-        'The reviewed passages are stale. Search, select and review again.',
+        'These passages cannot be shared any more. Find passages again.',
       );
       return;
     }
     const controller = new AbortController();
     requestRef.current = controller;
     setGenerating(true);
-    setReview(null); // Approval is consumed even if token refresh or generation fails.
     setResponse(null);
+    setPendingSuggestion(null);
+    setSuggestionResult(null);
     setError(null);
     setMessage(
-      'Sharing only the reviewed question and passages with Kagaz’s server and Groq…',
+      'Sharing only the listed question and passages with Kagaz’s server and Groq…',
     );
+    const stillCurrent = () =>
+      !controller.signal.aborted &&
+      isSessionCurrent() &&
+      live.current &&
+      approved.revision === revisionRef.current &&
+      approveReviewedContext(
+        approved,
+        makeCurrentReview(),
+        request.requestId,
+        request.consent.reviewedAt,
+      ) !== null;
     try {
       // Firebase refreshes short-lived ID tokens; no token is persisted by Kagaz.
       const token = await user.getIdToken(true);
-      if (
-        controller.signal.aborted ||
-        !isSessionCurrent() ||
-        !live.current ||
-        approved.revision !== revisionRef.current ||
-        !approveReviewedContext(
-          approved,
-          makeCurrentReview(),
-          request.requestId,
-          request.consent.reviewedAt,
-        )
-      )
-        return;
+      if (!stillCurrent()) return;
       const answer = await generateAssistantAnswer(
         request,
         token,
         controller.signal,
       );
-      if (
-        controller.signal.aborted ||
-        !isSessionCurrent() ||
-        !live.current ||
-        approved.revision !== revisionRef.current ||
-        !approveReviewedContext(
-          approved,
-          makeCurrentReview(),
-          request.requestId,
-          request.consent.reviewedAt,
-        )
-      )
-        return;
+      if (!stillCurrent()) return;
       setUsage(answer.usage);
       setResponse({
         revision: approved.revision,
         value: answer,
         context: approved.context,
       });
-      setSelectedIds([]);
       setMessage(null);
     } catch (cause) {
       if (controller.signal.aborted || !live.current) return;
+      setMessage(null);
       setError(
         cause instanceof AssistantClientError
           ? cause.message
@@ -331,19 +432,65 @@ function AuthenticatedChat({
     }
   };
 
+  const applySuggestion = async (suggestion: AnswerSuggestion) => {
+    setSuggestionBusy(true);
+    setSuggestionResult(null);
+    try {
+      if (suggestion.kind === 'extract_pages') {
+        const reason = onExtractPages(suggestion.pageIds);
+        setSuggestionResult(
+          reason
+            ? { kind: 'error', text: reason }
+            : {
+                kind: 'success',
+                text: `Preparing ${pageList(suggestion.pageNumbers)} for download.`,
+              },
+        );
+      } else {
+        const result = await onApplyOperation({
+          type: 'add_text_annotation',
+          pageId: suggestion.pageId,
+          text: suggestion.note,
+          position: 'center',
+        });
+        if (!live.current) return;
+        setSuggestionResult({
+          kind: result.kind === 'applied' ? 'success' : 'error',
+          text: result.message,
+        });
+      }
+      setPendingSuggestion(null);
+    } finally {
+      if (live.current) setSuggestionBusy(false);
+    }
+  };
+
   const working =
     search.state.status === 'indexing' || search.state.status === 'searching';
+  const prepared = preparedFor !== null && preparedFor === question.trim();
   const canGenerate =
     usage?.available === true &&
     usage.remaining > 0 &&
     !usage.active &&
     !generating &&
     !usageBusy;
-  const activeReview =
-    review?.revision === search.contextRevision ? review : null;
-  const activeResponse =
-    response?.revision === search.contextRevision ? response : null;
+  const activeResponse = response?.revision === revision ? response : null;
   const resetDate = usage ? new Date(usage.resetAt) : null;
+  const selectedPassages = passages.filter((passage) =>
+    selectedIds.includes(passage.id),
+  );
+  const selectedBytes = selectedPassages.reduce(
+    (total, passage) => total + passageBytes(passage),
+    0,
+  );
+  const overBudget = selectedBytes > REMOTE_CONTEXT_LIMITS.freePlanPassageBytes;
+  const suggestions = activeResponse
+    ? buildAnswerSuggestions(
+        activeResponse.value.answer,
+        activeResponse.context,
+        pages,
+      )
+    : [];
 
   return (
     <>
@@ -356,7 +503,9 @@ function AuthenticatedChat({
           className="text-button"
           type="button"
           onClick={() => {
-            clearPrivateState();
+            abortGeneration();
+            resetContext();
+            setResponse(null);
             setQuestion('');
             onSignOut();
           }}
@@ -373,17 +522,13 @@ function AuthenticatedChat({
               <strong>
                 {usage.remaining} of {usage.dailyLimit}
               </strong>{' '}
-              AI generations remaining today.
-            </p>
-            <p>
-              Resets{' '}
+              AI answers left today · resets{' '}
               <time dateTime={usage.resetAt}>
                 {resetDate?.toLocaleString(undefined, {
                   dateStyle: 'medium',
                   timeStyle: 'short',
                 })}
-              </time>{' '}
-              in your time zone · midnight UTC.
+              </time>
             </p>
             {!usage.available ? (
               <p role="status">
@@ -399,7 +544,7 @@ function AuthenticatedChat({
             ) : null}
           </>
         ) : (
-          <p>Usage is unverified. Generation is disabled.</p>
+          <p>Usage is unverified. Asking the AI is disabled.</p>
         )}
         <button
           className="text-button"
@@ -417,15 +562,11 @@ function AuthenticatedChat({
         className="assistant-form assistant-chat-form"
         onSubmit={(event) => {
           event.preventDefault();
-          clearPrivateState();
-          setMessage(null);
-          setError(null);
-          void search.search(question);
+          if (prepared && selectedIds.length > 0) void generate();
+          else void findPassages();
         }}
       >
-        <label htmlFor="assistant-chat-question">
-          Question for the selected PDF passages
-        </label>
+        <label htmlFor="assistant-chat-question">Ask about this PDF</label>
         <textarea
           id="assistant-chat-question"
           value={question}
@@ -433,17 +574,111 @@ function AuthenticatedChat({
           maxLength={400}
           disabled={generating}
           aria-describedby="assistant-chat-scope"
-          placeholder="When is payment due?"
-          onChange={(event) => {
-            setQuestion(event.target.value);
-            setReview(null);
-            setResponse(null);
+          placeholder="What is the PRN number?"
+          onChange={(event) => setQuestion(event.target.value)}
+          onKeyDown={(event) => {
+            if (
+              event.key === 'Enter' &&
+              (event.metaKey || event.ctrlKey) &&
+              !event.nativeEvent.isComposing
+            ) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
           }}
         />
         <p id="assistant-chat-scope" className="assistant-hint">
-          Find passages locally first. Only the question and passages shown in
-          your next review are shared. No chat history is sent or saved.
+          {pdfSelection
+            ? 'Your selected PDF text is included first. '
+            : 'Tip: select text in the PDF before opening the assistant to include it. '}
+          Nothing is sent until you press Ask AI.
         </p>
+        {prepared && passages.length > 0 ? (
+          <section
+            className="assistant-chat-context"
+            aria-labelledby="assistant-chat-context-title"
+          >
+            <div className="assistant-chat-context-summary">
+              <h4 id="assistant-chat-context-title">
+                {selectedPassages.length === 0
+                  ? 'No passages selected'
+                  : `${selectedPassages.length} ${selectedPassages.length === 1 ? 'passage' : 'passages'} from ${pageList(selectedPassages.map((passage) => passage.pageNumber))}`}
+              </h4>
+              <span className="assistant-chat-context-size">
+                {selectedPassages
+                  .reduce(
+                    (total, passage) => total + passage.passageText.length,
+                    0,
+                  )
+                  .toLocaleString()}{' '}
+                characters
+              </span>
+            </div>
+            <p className="assistant-hint">
+              Only your question and the checked passages below go to Kagaz’s
+              server and Groq. Files, file names and history are never sent.
+            </p>
+            {overBudget ? (
+              <p className="assistant-chat-budget" role="status">
+                This is more text than one free AI answer allows. Uncheck a
+                passage, or the request may be rejected.
+              </p>
+            ) : null}
+            <details className="assistant-chat-passages" open>
+              <summary>
+                Review or change passages · {passages.length} found
+              </summary>
+              <fieldset disabled={generating}>
+                <legend className="sr-only">
+                  Passages to share, up to {REMOTE_CONTEXT_LIMITS.maxPassages}
+                </legend>
+                <ol className="assistant-result-list">
+                  {passages.map((passage, index) => {
+                    const checked = selectedIds.includes(passage.id);
+                    return (
+                      <li
+                        className="assistant-result"
+                        key={passage.id}
+                        data-selected={checked || undefined}
+                      >
+                        <label className="assistant-chat-passage-choice">
+                          <input
+                            type="checkbox"
+                            aria-label={`Share passage ${index + 1} from page ${passage.pageNumber}`}
+                            checked={checked}
+                            disabled={
+                              !checked &&
+                              selectedIds.length >=
+                                REMOTE_CONTEXT_LIMITS.maxPassages
+                            }
+                            onChange={(event) =>
+                              setSelectedIds((current) =>
+                                event.target.checked
+                                  ? [...current, passage.id]
+                                  : current.filter((id) => id !== passage.id),
+                              )
+                            }
+                          />
+                          <span>
+                            Page {passage.pageNumber}
+                            {passage.pinned === 'selection'
+                              ? ' · Your selection'
+                              : passage.pinned === 'current-page'
+                                ? ' · Page you are viewing'
+                                : passage.provenance === 'committed-form-value'
+                                  ? ` · Form value · ${passage.fieldLabel ?? 'Unnamed field'}`
+                                  : ''}
+                          </span>
+                        </label>
+                        <blockquote>{passage.passageText}</blockquote>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </fieldset>
+            </details>
+          </section>
+        ) : null}
         <div className="assistant-actions">
           {working ? (
             <button
@@ -454,13 +689,47 @@ function AuthenticatedChat({
               Cancel search
             </button>
           ) : null}
-          <button
-            className="text-button"
-            type="submit"
-            disabled={!question.trim() || generating}
-          >
-            Find passages locally
-          </button>
+          {generating ? (
+            <button
+              className="text-button"
+              type="button"
+              onClick={() => {
+                abortGeneration();
+                setMessage(
+                  'Cancelled. Text already sent to Kagaz’s server or Groq cannot be retracted. A generation attempt may still be counted.',
+                );
+                void refreshUsage();
+              }}
+            >
+              Cancel request
+            </button>
+          ) : prepared ? (
+            <>
+              <button
+                className="text-button"
+                type="button"
+                disabled={working}
+                onClick={() => void findPassages()}
+              >
+                Find again
+              </button>
+              <button
+                className="primary-button"
+                type="submit"
+                disabled={!canGenerate || working || selectedIds.length === 0}
+              >
+                Ask AI
+              </button>
+            </>
+          ) : (
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={!question.trim() || working}
+            >
+              {working ? 'Finding passages…' : 'Find passages'}
+            </button>
+          )}
         </div>
       </form>
       {search.pendingRedactionPageNumbers.length ? (
@@ -471,159 +740,14 @@ function AuthenticatedChat({
       ) : null}
       {working ? (
         <p className="assistant-progress" role="status">
-          Searching local PDF text · {search.state.progress.completedPages} of{' '}
+          Reading PDF text on this device ·{' '}
+          {search.state.progress.completedPages} of{' '}
           {search.state.progress.totalPages} pages…
         </p>
       ) : search.state.message ? (
         <p className="assistant-hint" role="status">
           {search.state.message}
         </p>
-      ) : null}
-      {search.visibleResults.length ? (
-        <fieldset
-          className="assistant-chat-passages"
-          disabled={generating || working}
-        >
-          <legend>
-            Select passages to share · {selectedIds.length}/
-            {REMOTE_CONTEXT_LIMITS.maxPassages}
-          </legend>
-          <p className="assistant-hint">
-            Up to five passages and 8,000 characters. The next review shows the
-            exact bounded text.
-          </p>
-          <ol className="assistant-result-list">
-            {search.visibleResults.map((result, index) => (
-              <li className="assistant-result" key={result.id}>
-                <label className="assistant-chat-passage-choice">
-                  <input
-                    type="checkbox"
-                    aria-label={`Share passage ${index + 1} from page ${result.pageNumber}`}
-                    checked={selectedIds.includes(result.id)}
-                    disabled={
-                      !selectedIds.includes(result.id) &&
-                      selectedIds.length >= REMOTE_CONTEXT_LIMITS.maxPassages
-                    }
-                    onChange={(event) => {
-                      setReview(null);
-                      setSelectedIds((current) =>
-                        event.target.checked
-                          ? [...current, result.id]
-                          : current.filter((id) => id !== result.id),
-                      );
-                    }}
-                  />
-                  <span>
-                    Page {result.pageNumber} ·{' '}
-                    {result.provenance === 'committed-form-value'
-                      ? `Committed form value · ${result.fieldLabel ?? 'Unnamed field'}`
-                      : 'Source PDF text'}
-                  </span>
-                </label>
-                <blockquote>{result.excerpt}</blockquote>
-              </li>
-            ))}
-          </ol>
-        </fieldset>
-      ) : null}
-      <div className="assistant-actions">
-        {generating ? (
-          <button
-            className="text-button"
-            type="button"
-            onClick={() => {
-              requestRef.current?.abort();
-              requestRef.current = null;
-              setGenerating(false);
-              setReview(null);
-              setResponse(null);
-              setSelectedIds([]);
-              setMessage(
-                'Cancelled. Text already sent to Kagaz’s server or Groq cannot be retracted. A generation attempt may still be counted.',
-              );
-              void refreshUsage();
-            }}
-          >
-            Cancel generation
-          </button>
-        ) : (
-          <button
-            className="primary-button"
-            type="button"
-            disabled={
-              !canGenerate || working || !question.trim() || !selectedIds.length
-            }
-            onClick={() => {
-              const next = makeCurrentReview();
-              setError(
-                next
-                  ? null
-                  : 'These passages cannot be shared. Search and select fresh passages.',
-              );
-              setReview(next);
-              setResponse(null);
-            }}
-          >
-            Review context
-          </button>
-        )}
-      </div>
-      {activeReview ? (
-        <section
-          className="assistant-proposal assistant-context-review"
-          aria-labelledby="assistant-context-review-title"
-        >
-          <h4
-            id="assistant-context-review-title"
-            ref={reviewHeading}
-            tabIndex={-1}
-          >
-            Review what leaves your browser
-          </h4>
-          <p className="assistant-hint">
-            {activeReview.context.privacyDisclosure}
-          </p>
-          <h5>Exact question</h5>
-          <p className="assistant-chat-exact-question">
-            {activeReview.context.question}
-          </p>
-          <h5>
-            Exact passages ·{' '}
-            {activeReview.context.contextCharacters.toLocaleString()} characters
-          </h5>
-          {activeReview.context.passages.map((passage) => (
-            <div className="assistant-result" key={passage.passageId}>
-              <strong>Page {passage.citation.pageNumber}</strong>
-              <blockquote>{passage.text}</blockquote>
-            </div>
-          ))}
-          <p className="assistant-hint">
-            Your Google identity is verified by Kagaz’s server. One provider
-            generation attempt uses your daily allowance, including chargeable
-            failures. Cancelling cannot retract transmitted text.
-          </p>
-          <details className="assistant-context-data">
-            <summary>Reviewed context data</summary>
-            <pre>{JSON.stringify(activeReview.context, null, 2)}</pre>
-          </details>
-          <div className="assistant-actions assistant-proposal-actions">
-            <button
-              className="text-button"
-              type="button"
-              onClick={() => setReview(null)}
-            >
-              Cancel review
-            </button>
-            <button
-              className="primary-button"
-              type="button"
-              disabled={!canGenerate}
-              onClick={() => void generate()}
-            >
-              Share and Generate
-            </button>
-          </div>
-        </section>
       ) : null}
       <div aria-live="polite" aria-atomic="true" aria-busy={generating}>
         {message ? (
@@ -647,12 +771,16 @@ function AuthenticatedChat({
           className="assistant-proposal assistant-chat-answer"
           aria-labelledby="assistant-chat-answer-title"
         >
-          <h4 id="assistant-chat-answer-title">
+          <h4
+            id="assistant-chat-answer-title"
+            ref={answerHeading}
+            tabIndex={-1}
+          >
             {activeResponse.value.answer.status === 'answered'
-              ? 'Answer from approved passages'
+              ? 'Answer'
               : activeResponse.value.answer.status === 'refused'
                 ? 'Unable to answer'
-                : 'Insufficient evidence'}
+                : 'Not in the shared passages'}
           </h4>
           <p className="assistant-chat-answer-text">
             {activeResponse.value.answer.text}
@@ -678,10 +806,90 @@ function AuthenticatedChat({
               ) : null;
             })}
           </div>
+          {activeResponse.value.answer.status !== 'answered' ? (
+            <p className="assistant-hint">
+              Try “Find again” with other words, or check more passages under
+              “Review or change passages”.
+            </p>
+          ) : null}
           <p className="assistant-hint">
-            AI can be mistaken. Check the cited passages. This answer covers
-            only your approved excerpts, not the entire document.
+            AI can be mistaken. Check the cited pages. The answer covers only
+            the shared passages, not the whole document.
           </p>
+          {suggestions.length > 0 ? (
+            <div
+              className="assistant-chat-suggestions"
+              aria-labelledby="assistant-chat-suggestions-title"
+              role="group"
+            >
+              <h5 id="assistant-chat-suggestions-title">Next steps</h5>
+              <ul>
+                {suggestions.map((suggestion) => {
+                  const { title, detail } = describeSuggestion(suggestion);
+                  const open = pendingSuggestion?.id === suggestion.id;
+                  return (
+                    <li key={suggestion.id} data-open={open || undefined}>
+                      <button
+                        className="assistant-chat-suggestion"
+                        type="button"
+                        aria-expanded={open}
+                        disabled={suggestionBusy}
+                        onClick={() => {
+                          setSuggestionResult(null);
+                          setPendingSuggestion(open ? null : suggestion);
+                        }}
+                      >
+                        <span>{title}</span>
+                        {suggestion.origin === 'ai' ? (
+                          <span className="assistant-local-badge">AI</span>
+                        ) : null}
+                      </button>
+                      {open ? (
+                        <div className="assistant-chat-suggestion-preview">
+                          <p className="assistant-hint">{detail}</p>
+                          {suggestion.kind === 'add_note' ? (
+                            <blockquote>{suggestion.note}</blockquote>
+                          ) : null}
+                          <div className="assistant-actions">
+                            <button
+                              className="text-button"
+                              type="button"
+                              disabled={suggestionBusy}
+                              onClick={() => setPendingSuggestion(null)}
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              className="primary-button"
+                              type="button"
+                              disabled={suggestionBusy}
+                              onClick={() => void applySuggestion(suggestion)}
+                            >
+                              {suggestion.kind === 'add_note'
+                                ? 'Add note'
+                                : 'Download'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+              {suggestionResult ? (
+                <p
+                  className={
+                    suggestionResult.kind === 'success'
+                      ? 'assistant-success'
+                      : 'assistant-error'
+                  }
+                  role={suggestionResult.kind === 'error' ? 'alert' : 'status'}
+                >
+                  {suggestionResult.text}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </section>
       ) : null}
     </>

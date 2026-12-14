@@ -17,7 +17,9 @@ import {
   GROQ_RESERVATION_MICRO_USD,
   GroqProvider,
   groqCostMicroUsd,
+  readProviderErrorCode,
   validateGroqAnswer,
+  validateSuggestedActions,
 } from './groq.js';
 import { GROQ_FREE_PLAN_LIMITS } from './freePlan.js';
 import type { AssistantDiagnostic } from './diagnostics.js';
@@ -129,7 +131,7 @@ describe('single-attempt bounded Groq boundary', () => {
         strict: true,
         schema: {
           additionalProperties: false,
-          required: ['status', 'text', 'citations'],
+          required: ['status', 'text', 'citations', 'suggestedActions'],
         },
       },
     });
@@ -652,4 +654,134 @@ describe('known-answer synthetic PDF grounding evaluation (mock provider)', () =
       expect(evaluateKnownAnswer(testCase, syntacticallyValid)).toBe(false);
     });
   }
+});
+
+describe('provider error identifiers', () => {
+  it('logs only an identifier-shaped error code, never the message', async () => {
+    const diagnostics: AssistantDiagnostic[] = [];
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: {
+            message: `Denied for ${context.question}`,
+            type: 'invalid_request_error',
+            code: 'permission_denied',
+          },
+        }),
+        { status: 403 },
+      ),
+    );
+    await expect(
+      new GroqProvider({
+        apiKey: 'synthetic-server-secret',
+        fetch,
+        diagnosticSink: (diagnostic) => diagnostics.push(diagnostic),
+      }).generate(context, new AbortController().signal),
+    ).rejects.toMatchObject({ code: 'provider-unavailable' });
+    expect(diagnostics[0]).toMatchObject({
+      providerHttpStatus: 403,
+      providerErrorCode: 'permission_denied',
+    });
+    expect(JSON.stringify(diagnostics[0])).not.toContain(context.question);
+  });
+
+  it.each([
+    ['not json', null],
+    [JSON.stringify({ error: { code: 'Has Spaces and text' } }), null],
+    [
+      JSON.stringify({ error: { type: 'rate_limit_exceeded' } }),
+      'rate_limit_exceeded',
+    ],
+    [JSON.stringify({ error: { code: 'x'.repeat(65) } }), null],
+    ['x'.repeat(5_000), null],
+  ])('reads %s as %s', async (body, expected) => {
+    await expect(
+      readProviderErrorCode(
+        new Response(body, { status: 403 }),
+        new AbortController().signal,
+      ),
+    ).resolves.toBe(expected);
+  });
+});
+
+describe('suggested follow-up actions', () => {
+  const cited = ['known-1', 'known-2'];
+
+  it('keeps well-formed suggestions tied to citations', () => {
+    expect(
+      validateSuggestedActions(
+        [
+          { kind: 'go_to_page', passageId: 'known-1', note: '' },
+          {
+            kind: 'add_note',
+            passageId: 'known-2',
+            note: '  Due   in 30 days ',
+          },
+          { kind: 'extract_pages', passageId: 'known-2', note: '' },
+        ],
+        cited,
+      ),
+    ).toEqual([
+      { kind: 'go_to_page', passageId: 'known-1', note: '' },
+      { kind: 'add_note', passageId: 'known-2', note: 'Due in 30 days' },
+      { kind: 'extract_pages', passageId: 'known-2', note: '' },
+    ]);
+  });
+
+  it('drops malformed, uncited, unsafe and duplicate suggestions without failing', () => {
+    expect(
+      validateSuggestedActions(
+        [
+          { kind: 'delete_page', passageId: 'known-1', note: '' },
+          { kind: 'go_to_page', passageId: 'uncited', note: '' },
+          { kind: 'go_to_page', passageId: 'known-1', note: 'text' },
+          { kind: 'add_note', passageId: 'known-1', note: '' },
+          { kind: 'add_note', passageId: 'known-1', note: 'Unicode – dash' },
+          { kind: 'add_note', passageId: 'known-1', note: 'x'.repeat(201) },
+          { kind: 'go_to_page', passageId: 'known-1', note: '', extra: 1 },
+          { kind: 'extract_pages', passageId: 'known-1', note: '' },
+          { kind: 'extract_pages', passageId: 'known-1', note: '' },
+          { kind: 'go_to_page', passageId: 'known-2', note: '' },
+          { kind: 'add_note', passageId: 'known-2', note: 'ok' },
+          { kind: 'go_to_page', passageId: 'known-1', note: '' },
+        ],
+        cited,
+      ),
+    ).toEqual([
+      { kind: 'extract_pages', passageId: 'known-1', note: '' },
+      { kind: 'go_to_page', passageId: 'known-2', note: '' },
+      { kind: 'add_note', passageId: 'known-2', note: 'ok' },
+    ]);
+    expect(validateSuggestedActions('nope', cited)).toEqual([]);
+  });
+
+  it('keeps a verified answer when suggestions are malformed, and clears them unless answered', () => {
+    const answered = validateGroqAnswer(
+      {
+        status: 'answered',
+        text: 'Due in 30 days.',
+        citations: [context.passages[0]!.passageId],
+        suggestedActions: [{ kind: 'rm', passageId: 'x', note: '' }],
+      },
+      context,
+    );
+    expect(answered.suggestedActions).toEqual([]);
+    expect(
+      validateGroqAnswer(
+        {
+          status: 'insufficient-evidence',
+          text: 'Not stated.',
+          citations: [],
+          suggestedActions: [
+            {
+              kind: 'go_to_page',
+              passageId: context.passages[0]!.passageId,
+              note: '',
+            },
+          ],
+        },
+        context,
+      ).suggestedActions,
+    ).toEqual([]);
+  });
 });

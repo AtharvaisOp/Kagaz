@@ -52,7 +52,24 @@ interface AssistantDialogProps {
   readonly forms: PdfFormsController;
   readonly redactions: readonly RedactionRegion[];
   readonly retrievalResetRef: { current: (() => void) | null };
+  /** Starts a download of these pages, or returns why it cannot. */
+  readonly onExtractPages: (pageIds: readonly string[]) => string | null;
   readonly onClose: () => void;
+}
+
+/** Text the user had selected in the PDF when the assistant opened. */
+function readPdfSelection(): { pageId: string; text: string } | null {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed)
+    return null;
+  const node = selection.anchorNode;
+  const element = node instanceof Element ? node : node?.parentElement;
+  if (!element?.closest('.pdf-text-layer')) return null;
+  const pageId = element
+    .closest<HTMLElement>('[data-workspace-page-id]')
+    ?.getAttribute('data-workspace-page-id');
+  const text = selection.toString().trim();
+  return pageId && text ? { pageId, text } : null;
 }
 
 interface AssistantSearchPanelProps {
@@ -432,8 +449,10 @@ export function AssistantDialog({
   forms,
   redactions,
   retrievalResetRef,
+  onExtractPages,
   onClose,
 }: AssistantDialogProps) {
+  const [pdfSelection] = useState(readPdfSelection);
   const snapshot = createAssistantWorkspaceSnapshot(
     pages,
     selectedPageId,
@@ -627,6 +646,39 @@ export function AssistantDialog({
     } finally {
       applyLock.current = false;
       if (activeRequest.current === controller) activeRequest.current = null;
+    }
+  };
+
+  /** Applies an operation the user approved from an AI Chat suggestion. */
+  const applySuggestedOperation = async (
+    operation: AssistantOperation,
+  ): Promise<AssistantExecutionResult> => {
+    if (applyLock.current)
+      return {
+        kind: 'rejected',
+        message: 'Another change is being applied. Try again in a moment.',
+      };
+    const current = snapshotRef.current;
+    const validation = validateAssistantOperation(operation, current);
+    if (!validation.ok)
+      return { kind: 'rejected', message: validation.message };
+    applyLock.current = true;
+    try {
+      return await executeAssistantOperation(
+        validation.operation,
+        current.revision,
+        () => snapshotRef.current,
+        ports,
+        new AbortController().signal,
+      );
+    } catch {
+      return {
+        kind: 'failed',
+        message:
+          'Kagaz could not complete the approved action. The workspace may be unchanged.',
+      };
+    } finally {
+      applyLock.current = false;
     }
   };
 
@@ -883,6 +935,10 @@ export function AssistantDialog({
         <AssistantChatPanel
           pages={pages}
           search={localSearch}
+          currentPageId={selectedPageId}
+          pdfSelection={pdfSelection}
+          onApplyOperation={applySuggestedOperation}
+          onExtractPages={onExtractPages}
           onNavigate={(pageId) => {
             if (scrollToPage(pageId)) onClose();
           }}

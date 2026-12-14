@@ -13,6 +13,11 @@ export type {
 export const REMOTE_CONTEXT_LIMITS = Object.freeze({
   maxPassages: 5,
   maxCharacters: 8_000,
+  /**
+   * UTF-8 bytes of passage text that fit one request under the server's
+   * Groq Free Plan token ceiling (see apps/api groq.ts estimateBodyTokens).
+   */
+  freePlanPassageBytes: 4_800,
 });
 
 export interface ExplicitContextShareInput {
@@ -70,7 +75,7 @@ export function buildExplicitContextShareRequest(
       return null;
     }
 
-    const text = result.excerpt.slice(0, remainingCharacters);
+    const text = result.passageText.slice(0, remainingCharacters);
     if (!text) return null;
     selected.push({
       passageId: result.id,
