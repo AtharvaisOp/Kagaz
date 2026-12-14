@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { AppHeader } from './components/AppHeader';
 import { FilePicker } from './components/FilePicker';
@@ -19,7 +25,7 @@ import { LocalOcrContext } from './features/pdf-local-ocr/localOcrContext';
 import { useAutoLocalOcr } from './features/pdf-local-ocr/useAutoLocalOcr';
 import { ToolList } from './features/pdf-tools/ToolList';
 import { TOOL_CATEGORIES, findTool } from './features/pdf-tools/registry';
-import { useToolRoute } from './features/pdf-tools/toolRoute';
+import { parseToolHash, useToolRoute } from './features/pdf-tools/toolRoute';
 import type { ToolLaunch } from './features/pdf-tools/types';
 
 import type { FileLoadIssue } from './features/pdf-workspace/loading/types';
@@ -183,6 +189,30 @@ export function App() {
         ?.focus({ preventScroll: true });
   }, [loading.status, workspace.sessionStatus]);
 
+  // A tool link followed while a document is open (for example "Unlock PDF"
+  // on a load issue) opens that tool over the workspace instead of a page
+  // the open session would hide. The listener is registered once: the route
+  // hook re-renders on the same event, and a re-subscribing effect would
+  // remove this listener before the browser reached it.
+  const activeRouteLaunch = useRef<(() => void) | null>(null);
+  const sessionActive = workspace.sessionStatus === 'active';
+  const clearRoute = route.clearTool;
+  useLayoutEffect(() => {
+    activeRouteLaunch.current = sessionActive
+      ? () => {
+          const tool = findTool(parseToolHash(window.location.hash));
+          if (!tool) return;
+          setToolLaunch({ toolId: tool.id, nonce: ++launchNonce.current });
+          clearRoute();
+        }
+      : null;
+  });
+  useEffect(() => {
+    const launch = () => activeRouteLaunch.current?.();
+    window.addEventListener('hashchange', launch);
+    return () => window.removeEventListener('hashchange', launch);
+  }, []);
+
   const handleDeletePage = (pageId: string) => {
     return deletePage(pageId);
   };
@@ -234,7 +264,7 @@ export function App() {
             )}
             {routeTool?.kind === 'standalone' ? (
               <routeTool.Dialog
-                key={routeTool.id}
+                key={`${routeTool.id}-dialog`}
                 onClose={route.clearTool}
                 onOpenInWorkspace={openStandaloneResult}
               />

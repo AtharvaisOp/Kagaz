@@ -20,6 +20,9 @@ export type HeavyToolErrorCode =
   | 'unsupported-format'
   | 'unsafe-document'
   | 'conversion-failed'
+  | 'invalid-password'
+  | 'wrong-password'
+  | 'not-encrypted'
   | 'cancelled';
 
 /** Fixed input predicates only; never native output or document-derived strings. */
@@ -86,6 +89,27 @@ export interface OcrMetadata {
 export type OfficeFormat = 'docx' | 'pptx' | 'xlsx';
 export interface ConversionMetadata {
   readonly inputFormat: OfficeFormat;
+  readonly originalBytes: number;
+  readonly outputBytes: number;
+  readonly pages: number;
+}
+
+/** Permissions a protected PDF grants to someone who opens it with the user password. */
+export interface PdfPermissions {
+  readonly print: boolean;
+  readonly copy: boolean;
+  readonly modify: boolean;
+  readonly annotate: boolean;
+}
+
+export interface ProtectionMetadata {
+  readonly originalBytes: number;
+  readonly outputBytes: number;
+  readonly pages: number;
+  readonly encryption: 'aes-256';
+}
+
+export interface UnlockMetadata {
   readonly originalBytes: number;
   readonly outputBytes: number;
   readonly pages: number;

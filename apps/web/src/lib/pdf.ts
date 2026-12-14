@@ -70,7 +70,7 @@ export function describePdfError(error: unknown): string {
     )
       return error.message;
     if (error.name === 'PasswordException') {
-      return 'This PDF is password protected. Password entry is not available yet.';
+      return 'This PDF is password-protected. Unlock it first.';
     }
 
     if (
