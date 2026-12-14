@@ -7,7 +7,6 @@ import type {
   CompressionPreset,
   OcrOptions,
   OfficeFormat,
-  PdfPermissions,
 } from '@kagaz/shared-types';
 import { checkAbort, HeavyToolError } from './errors.js';
 
@@ -20,49 +19,22 @@ export function isPreset(value: string): value is CompressionPreset {
   );
 }
 
-export type ToolOperation =
-  'compress' | 'ocr' | 'convert-to-pdf' | 'protect' | 'unlock';
-
-const PASSWORD_FIELDS = new Set(['userPassword', 'ownerPassword', 'password']);
-const SECURITY_FIELDS: Readonly<
-  Record<'protect' | 'unlock', readonly string[]>
-> = {
-  protect: [
-    'userPassword',
-    'ownerPassword',
-    'print',
-    'copy',
-    'modify',
-    'annotate',
-  ],
-  unlock: ['password'],
-};
-
 export type UploadSelection =
   | { readonly operation: 'compress'; readonly preset: CompressionPreset }
   | ({ readonly operation: 'ocr' } & OcrOptions)
   | {
       readonly operation: 'convert-to-pdf';
       readonly declaredFormat: OfficeFormat | null;
-    }
-  | {
-      readonly operation: 'protect';
-      readonly userPassword: string;
-      readonly ownerPassword: string | null;
-      readonly permissions: PdfPermissions;
-    }
-  | { readonly operation: 'unlock'; readonly password: string };
+    };
 
 /** Streams one bounded part to disk. All writes settle before cleanup can begin. */
 export async function receiveUpload(
   request: Request,
   path: string,
   signal: AbortSignal,
-  operation: ToolOperation = 'compress',
+  operation: 'compress' | 'ocr' | 'convert-to-pdf' = 'compress',
 ): Promise<UploadSelection> {
   checkAbort(signal);
-  const security =
-    operation === 'protect' || operation === 'unlock' ? operation : null;
   const maximum =
     operation === 'convert-to-pdf'
       ? MAX_CONVERSION_INPUT_BYTES
@@ -78,25 +50,12 @@ export async function receiveUpload(
       headers: request.headers,
       limits: {
         files: 1,
-        fields: security
-          ? SECURITY_FIELDS[security].length
-          : operation === 'convert-to-pdf'
-            ? 0
-            : operation === 'ocr'
-              ? 4
-              : 1,
+        fields:
+          operation === 'convert-to-pdf' ? 0 : operation === 'ocr' ? 4 : 1,
         // Busboy emits partsLimit upon reaching the count, including the last part.
-        parts: security
-          ? SECURITY_FIELDS[security].length + 2
-          : operation === 'convert-to-pdf'
-            ? 2
-            : operation === 'ocr'
-              ? 6
-              : 3,
+        parts: operation === 'convert-to-pdf' ? 2 : operation === 'ocr' ? 6 : 3,
         fileSize: maximum + 1,
-        // Passwords are at most 127 UTF-8 bytes; longer values arrive truncated
-        // and are rejected below rather than silently shortened.
-        fieldSize: security ? 256 : 32,
+        fieldSize: 32,
         // Busboy 1.6 multipart headers use its fixed 16 KiB parser bound;
         // fieldNameSize/headerPairs options do not change that implementation.
         // Exact part names below and the total-body counter provide our bounds.
@@ -110,7 +69,6 @@ export async function receiveUpload(
   let preset: CompressionPreset | 'eng' | undefined;
   let declaredFormat: OfficeFormat | null = null;
   const ocrFields = new Map<string, string>();
-  const securityFields = new Map<string, string>();
   let failure: unknown;
   const writes: Promise<void>[] = [];
   const counter = new Transform({
@@ -165,22 +123,6 @@ export async function receiveUpload(
     );
   });
   parser.on('field', (name, value, info) => {
-    if (security) {
-      // Field values may be secrets: never log or echo them.
-      if (
-        !SECURITY_FIELDS[security].includes(name) ||
-        securityFields.has(name) ||
-        info.nameTruncated
-      )
-        fail(new HeavyToolError('invalid-request'));
-      else if (PASSWORD_FIELDS.has(name)) {
-        if (info.valueTruncated) fail(new HeavyToolError('invalid-password'));
-        else securityFields.set(name, value);
-      } else if ((value !== 'true' && value !== 'false') || info.valueTruncated)
-        fail(new HeavyToolError('invalid-request'));
-      else securityFields.set(name, value);
-      return;
-    }
     if (operation === 'ocr' && name !== 'language') {
       // Optional OCR switches: each fixed name once, each with a fixed value set.
       const allowed: Readonly<Record<string, readonly string[]>> = {
@@ -245,36 +187,6 @@ export async function receiveUpload(
     throw failure instanceof HeavyToolError
       ? failure
       : new HeavyToolError('invalid-request');
-  if (security) {
-    if (fileCount !== 1) throw new HeavyToolError('invalid-request');
-    if (security === 'unlock') {
-      const password = securityFields.get('password');
-      if (password === undefined) throw new HeavyToolError('invalid-request');
-      return { operation: 'unlock', password };
-    }
-    const userPassword = securityFields.get('userPassword');
-    const flags = ['print', 'copy', 'modify', 'annotate'].map((name) =>
-      securityFields.get(name),
-    );
-    if (userPassword === undefined || flags.some((flag) => flag === undefined))
-      throw new HeavyToolError('invalid-request');
-    const [print, copy, modify, annotate] = flags.map(
-      (flag) => flag === 'true',
-    );
-    // An empty owner field means "generate one"; the engine validates both.
-    const owner = securityFields.get('ownerPassword');
-    return {
-      operation: 'protect',
-      userPassword,
-      ownerPassword: owner === undefined || owner === '' ? null : owner,
-      permissions: {
-        print: print === true,
-        copy: copy === true,
-        modify: modify === true,
-        annotate: annotate === true,
-      },
-    };
-  }
   if (fileCount !== 1 || (operation !== 'convert-to-pdf' && !preset))
     throw new HeavyToolError('invalid-request');
   if (operation === 'convert-to-pdf') return { operation, declaredFormat };
@@ -292,5 +204,5 @@ export async function receiveUpload(
     return { operation, language: 'eng', mode, deskew, rotate };
   }
   if (!preset || preset === 'eng') throw new HeavyToolError('invalid-request');
-  return { operation: 'compress', preset };
+  return { operation, preset };
 }

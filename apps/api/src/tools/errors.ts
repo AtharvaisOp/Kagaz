@@ -24,7 +24,7 @@ const messages: Record<HeavyToolErrorCode, string> = {
   'invalid-request': 'Send exactly one file and supported tool options.',
   'invalid-pdf': 'This PDF is empty, damaged, or cannot be safely read.',
   'file-too-large':
-    'This file exceeds the tool limit: 20 MiB for compression, protection and unlocking, or 10 MiB for OCR and Office conversion.',
+    'This file exceeds the tool limit: 20 MiB for compression or 10 MiB for OCR and Office conversion.',
   'unsupported-pdf':
     'This PDF is encrypted, contains unsafe or interactive structures, or exceeds this tool’s page or image limits.',
   'processing-timeout':
@@ -44,10 +44,6 @@ const messages: Record<HeavyToolErrorCode, string> = {
     'This document is damaged, exceeds archive limits, or contains unsupported active content or external resources.',
   'conversion-failed':
     'The server could not safely convert this document. Try a simpler document. Your workspace is intact.',
-  'invalid-password':
-    'Passwords must be 1–127 bytes of text without control characters, and the owner password must differ from the open password.',
-  'wrong-password': 'The password is incorrect for this PDF.',
-  'not-encrypted': 'This PDF is not password-protected.',
   cancelled: 'Processing was cancelled.',
 };
 
@@ -69,8 +65,6 @@ export class HeavyToolError extends Error {
       case 'no-ocr-needed':
       case 'unsupported-format':
       case 'unsafe-document':
-      case 'wrong-password':
-      case 'not-encrypted':
         return 422;
       case 'server-busy':
         return 503;

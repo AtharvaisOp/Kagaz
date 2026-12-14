@@ -1,8 +1,9 @@
 import { ImagesToPdfDialog } from '../images-to-pdf/ImagesToPdfDialog';
 import { ConvertDialog } from '../office-conversion/ConvertDialog';
-import { ProtectDialog } from '../pdf-security/ProtectDialog';
-import { UnlockDialog } from '../pdf-security/UnlockDialog';
 import { PdfToImagesDialog } from '../pdf-to-images/PdfToImagesDialog';
+import { CropDialog } from '../pdf-crop/CropDialog';
+import { MetadataDialog } from '../pdf-metadata/MetadataDialog';
+import { PageNumbersDialog } from '../pdf-page-numbers/PageNumbersDialog';
 import type { ToolCategory, ToolDefinition } from './types';
 
 export const TOOL_CATEGORIES: readonly {
@@ -95,24 +96,6 @@ export const TOOLS: readonly ToolDefinition[] = [
     action: 'redact',
   },
   {
-    id: 'protect',
-    title: 'Protect PDF',
-    summary: 'Add an open password and AES-256 encryption.',
-    category: 'security',
-    usesServer: true,
-    kind: 'derivative',
-    Dialog: ProtectDialog,
-  },
-  {
-    id: 'unlock',
-    title: 'Unlock PDF',
-    summary: 'Remove a password you know from an encrypted PDF.',
-    category: 'security',
-    usesServer: true,
-    kind: 'standalone',
-    Dialog: UnlockDialog,
-  },
-  {
     id: 'compress',
     title: 'Compress PDF',
     summary: 'Shrink file size with a quality preset.',
@@ -165,6 +148,33 @@ export const TOOLS: readonly ToolDefinition[] = [
     usesServer: false,
     kind: 'workspace',
     action: 'assistant',
+  },
+  {
+    id: 'page-numbers',
+    title: 'Page numbers',
+    summary: 'Add page numbers, Bates labels, headers and footers.',
+    category: 'edit',
+    usesServer: false,
+    kind: 'derivative',
+    Dialog: PageNumbersDialog,
+  },
+  {
+    id: 'crop',
+    title: 'Crop pages',
+    summary: 'Trim page margins on every page or a range.',
+    category: 'organize',
+    usesServer: false,
+    kind: 'derivative',
+    Dialog: CropDialog,
+  },
+  {
+    id: 'metadata',
+    title: 'Edit metadata',
+    summary: 'Change title and author, or strip all metadata.',
+    category: 'edit',
+    usesServer: false,
+    kind: 'derivative',
+    Dialog: MetadataDialog,
   },
 ];
 

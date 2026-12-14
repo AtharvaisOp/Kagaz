@@ -8,13 +8,7 @@ import {
 } from './compress.js';
 import { HeavyToolError } from './errors.js';
 import { ExecutionLimiter } from './limiter.js';
-import { receiveUpload, type ToolOperation } from './upload.js';
-import {
-  protectPdf,
-  SECURITY_POLICY,
-  unlockPdf,
-  type SecurityEngineOptions,
-} from './security.js';
+import { receiveUpload } from './upload.js';
 import { createTempWorkspace } from './workspace.js';
 import { ocrPdf, OCR_POLICY, type OcrEngineOptions } from './ocr.js';
 import { watchWorkspaceBudget } from './workspaceBudget.js';
@@ -50,24 +44,8 @@ export const CONVERSION_HEADERS = [
   'X-Kagaz-Input-Format',
 ];
 
-export const PROTECTION_HEADERS = [
-  'X-Kagaz-Original-Bytes',
-  'X-Kagaz-Output-Bytes',
-  'X-Kagaz-Pages',
-  'X-Kagaz-Encryption',
-];
-export const UNLOCK_HEADERS = [
-  'X-Kagaz-Original-Bytes',
-  'X-Kagaz-Output-Bytes',
-  'X-Kagaz-Pages',
-];
-
 export interface ToolServiceOptions
-  extends
-    CompressionEngineOptions,
-    OcrEngineOptions,
-    ConversionEngineOptions,
-    SecurityEngineOptions {
+  extends CompressionEngineOptions, OcrEngineOptions, ConversionEngineOptions {
   readonly tempRoot?: string;
   readonly concurrency?: number;
   readonly queueLimit?: number;
@@ -89,7 +67,7 @@ export class ToolService {
   handle(
     request: Request,
     response: Response,
-    operation: ToolOperation = 'compress',
+    operation: 'compress' | 'ocr' | 'convert-to-pdf' = 'compress',
   ): Promise<void> {
     const task = this.process(request, response, operation);
     this.work.add(task);
@@ -108,7 +86,7 @@ export class ToolService {
   private async process(
     request: Request,
     response: Response,
-    operation: ToolOperation,
+    operation: 'compress' | 'ocr' | 'convert-to-pdf',
   ): Promise<void> {
     response.set({
       'Cache-Control': 'no-store',
@@ -125,13 +103,11 @@ export class ToolService {
     const deadline = setTimeout(
       () => controller.abort(new HeavyToolError('processing-timeout')),
       this.options.requestTimeoutMs ??
-        (operation === 'protect' || operation === 'unlock'
-          ? SECURITY_POLICY.requestTimeoutMs
-          : operation === 'convert-to-pdf'
-            ? CONVERSION_POLICY.requestTimeoutMs
-            : operation === 'ocr'
-              ? OCR_POLICY.requestTimeoutMs
-              : COMPRESSION_POLICY.requestTimeoutMs),
+        (operation === 'convert-to-pdf'
+          ? CONVERSION_POLICY.requestTimeoutMs
+          : operation === 'ocr'
+            ? OCR_POLICY.requestTimeoutMs
+            : COMPRESSION_POLICY.requestTimeoutMs),
     );
     let release: (() => void) | undefined;
     let workspace: Awaited<ReturnType<typeof createTempWorkspace>> | undefined;
@@ -155,11 +131,6 @@ export class ToolService {
           bytes: CONVERSION_POLICY.workspaceBytes,
           error: 'conversion-failed',
         });
-      if (operation === 'protect' || operation === 'unlock')
-        stopBudget = watchWorkspaceBudget(workspace.directory, controller, {
-          bytes: SECURITY_POLICY.workspaceBytes,
-          error: 'processing-failed',
-        });
       const selection = await receiveUpload(
         request,
         workspace.input,
@@ -167,42 +138,7 @@ export class ToolService {
         operation,
       );
       let result: { path: string };
-      if (selection.operation !== operation)
-        throw new HeavyToolError('invalid-request');
-      if (selection.operation === 'protect') {
-        const protectedPdf = await protectPdf(
-          workspace.input,
-          workspace.output,
-          selection,
-          controller.signal,
-          this.options,
-        );
-        result = protectedPdf;
-        response.set({
-          'Content-Disposition': 'attachment; filename="kagaz-protected.pdf"',
-          'Content-Length': String(protectedPdf.metadata.outputBytes),
-          'X-Kagaz-Original-Bytes': String(protectedPdf.metadata.originalBytes),
-          'X-Kagaz-Output-Bytes': String(protectedPdf.metadata.outputBytes),
-          'X-Kagaz-Pages': String(protectedPdf.metadata.pages),
-          'X-Kagaz-Encryption': protectedPdf.metadata.encryption,
-        });
-      } else if (selection.operation === 'unlock') {
-        const unlocked = await unlockPdf(
-          workspace.input,
-          workspace.output,
-          selection.password,
-          controller.signal,
-          this.options,
-        );
-        result = unlocked;
-        response.set({
-          'Content-Disposition': 'attachment; filename="kagaz-unlocked.pdf"',
-          'Content-Length': String(unlocked.metadata.outputBytes),
-          'X-Kagaz-Original-Bytes': String(unlocked.metadata.originalBytes),
-          'X-Kagaz-Output-Bytes': String(unlocked.metadata.outputBytes),
-          'X-Kagaz-Pages': String(unlocked.metadata.pages),
-        });
-      } else if (operation === 'convert-to-pdf') {
+      if (operation === 'convert-to-pdf') {
         if (selection.operation !== 'convert-to-pdf')
           throw new HeavyToolError('invalid-request');
         const converted = await convertToPdf(

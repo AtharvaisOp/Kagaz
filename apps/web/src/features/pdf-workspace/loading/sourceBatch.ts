@@ -1,5 +1,4 @@
 import { describePdfError } from '../../../lib/pdf';
-import { toolHref } from '../../pdf-tools/toolRoute';
 import { createBrowserIdFactory } from '../runtime/ids';
 import type {
   PdfLoader,
@@ -140,22 +139,11 @@ export async function loadSourceBatch(
         error: message,
       };
       sources.push(summary);
-      issues.push({
-        fileName: file.name,
-        message,
-        ...(isPasswordError(error)
-          ? { action: { href: toolHref('unlock'), label: 'Unlock PDF' } }
-          : {}),
-      });
+      issues.push({ fileName: file.name, message });
       options.onSourceFailed?.(sourceId, message);
       await options.registry.destroySource(sourceId);
     }
   }
 
   return { sources, sourceOrder, pages, issues, cancelled: false };
-}
-
-/** pdf.js reports encrypted documents opened without a password this way. */
-export function isPasswordError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'PasswordException';
 }

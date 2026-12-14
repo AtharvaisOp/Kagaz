@@ -45,6 +45,7 @@ import type {
   WorkspaceAction,
 } from '../pdf-tools/types';
 import { findTool } from '../pdf-tools/registry';
+import { readSourceDocumentInfo } from '../pdf-tools/sourceDocumentInfo';
 import type { ComponentType } from 'react';
 import type { SourceDocumentRegistry } from '../pdf-workspace/runtime/sourceDocumentRegistry';
 import type {
@@ -346,6 +347,14 @@ export function PdfViewer({
         return;
     }
   };
+  const firstSourceId = pages[0]?.sourceDocumentId;
+  const readSourceInfo = useCallback(
+    () =>
+      readSourceDocumentInfo(
+        firstSourceId ? registry.getDocument(firstSourceId) : null,
+      ),
+    [firstSourceId, registry],
+  );
   const launchTool = (tool: ToolDefinition) => {
     setToolsMenuOpen(false);
     if (tool.kind === 'workspace') runWorkspaceAction(tool.action);
@@ -420,6 +429,7 @@ export function PdfViewer({
           }
           onClose={closeOpenTool}
           onOpenInWorkspace={onOpenDerivative}
+          readSourceInfo={readSourceInfo}
         />
       ) : null}
       {openTool?.kind === 'standalone' ? (
